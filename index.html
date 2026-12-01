@@ -452,6 +452,120 @@
             <strong id="hud-checkpoint-title" class="checkpoint-toast-title">Calder Shoal (1/6)</strong>
           </div>
         </div>
+
+        <!-- Interactive 2D Bellows Rig Machine (Bottom-Right Engine Deck) -->
+        <section
+          id="bellows-rig"
+          class="hud-plaque bellows-rig"
+          aria-label="Bellows Rig Machine"
+        >
+          <header class="bellows-header">
+            <span class="hud-label">Bellows Rig</span>
+            <span
+              id="bellows-status-badge"
+              class="bellows-status is-inactive"
+              role="status"
+              aria-live="polite"
+            >
+              <span class="bellows-status-dot" aria-hidden="true"></span>
+              <span id="bellows-status-text">Inactive</span>
+            </span>
+          </header>
+
+          <!-- 2D Mechanical Vintage Bellows Illustration -->
+          <div class="bellows-stage" aria-hidden="true">
+            <svg class="bellows-svg" viewBox="0 0 220 116" fill="none">
+              <defs>
+                <linearGradient id="brassPipeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#f3d696" />
+                  <stop offset="50%" stop-color="#b8883e" />
+                  <stop offset="100%" stop-color="#6c491a" />
+                </linearGradient>
+                <linearGradient id="leatherFoldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#5d331b" />
+                  <stop offset="50%" stop-color="#96562e" />
+                  <stop offset="100%" stop-color="#4e2914" />
+                </linearGradient>
+                <linearGradient id="ironBaseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#28425e" />
+                  <stop offset="100%" stop-color="#0b1826" />
+                </linearGradient>
+              </defs>
+
+              <!-- Exhaust Air Burst Puffs (Visible while pumping) -->
+              <g class="bellows-air-burst">
+                <path class="air-gust air-gust--1" d="M36 74 C24 72, 18 65, 10 66" />
+                <path class="air-gust air-gust--2" d="M36 80 C22 80, 14 82, 5 80" />
+                <path class="air-gust air-gust--3" d="M36 86 C25 89, 18 94, 11 93" />
+                <circle class="air-puff air-puff--1" cx="22" cy="76" r="3" />
+                <circle class="air-puff air-puff--2" cx="12" cy="84" r="2.2" />
+              </g>
+
+              <!-- Brass Exhaust Nozzle & Manifold -->
+              <path d="M38 75 H68 V85 H38 Z" fill="url(#brassPipeGrad)" stroke="#2c1d0a" stroke-width="1.2" />
+              <path d="M32 72 L40 74 V86 L32 88 Z" fill="url(#brassPipeGrad)" stroke="#2c1d0a" stroke-width="1.2" />
+
+              <!-- Small Pressure Valve Dial on Manifold -->
+              <circle cx="56" cy="64" r="9" fill="#071a2e" stroke="#d4a962" stroke-width="2" />
+              <line class="bellows-valve-needle" x1="56" y1="64" x2="52" y2="57" stroke="#e37b42" stroke-width="1.8" stroke-linecap="round" />
+              <circle cx="56" cy="64" r="2" fill="#f0cf8b" />
+
+              <!-- Riveted Iron Base & Lower Bellows Plate -->
+              <rect x="64" y="92" width="122" height="14" rx="3" fill="url(#ironBaseGrad)" stroke="#d4a962" stroke-width="1.4" />
+              <rect x="74" y="86" width="84" height="7" rx="2" fill="url(#brassPipeGrad)" />
+
+              <!-- Accordion Leather Bellows Folds (Compresses/Expands from bottom plate) -->
+              <g class="bellows-folds">
+                <polygon points="78,86 154,86 146,75 86,75" fill="url(#leatherFoldGrad)" stroke="#d4a962" stroke-width="1" />
+                <polygon points="86,75 146,75 154,64 78,64" fill="#442312" stroke="#b8883e" stroke-width="1" />
+                <polygon points="78,64 154,64 146,53 86,53" fill="url(#leatherFoldGrad)" stroke="#d4a962" stroke-width="1" />
+                <polygon points="86,53 146,53 154,42 78,42" fill="#442312" stroke="#b8883e" stroke-width="1" />
+                <polygon points="78,42 154,42 146,32 86,32" fill="url(#leatherFoldGrad)" stroke="#d4a962" stroke-width="1" />
+              </g>
+
+              <!-- Upper Brass Pressure Plate & Handle Assembly -->
+              <g class="bellows-top-plate">
+                <rect x="72" y="25" width="88" height="8" rx="3" fill="url(#brassPipeGrad)" stroke="#2c1d0a" stroke-width="1.2" />
+                <path d="M108 25 V17 H168" stroke="#f0cf8b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="116" cy="29" r="2" fill="#071a2e" />
+                <circle cx="150" cy="29" r="2" fill="#071a2e" />
+              </g>
+
+              <!-- Rotating Brass Flywheel Gear & Connecting Crank Rod -->
+              <g class="bellows-crank-assembly">
+                <rect x="168" y="48" width="12" height="44" rx="2" fill="url(#ironBaseGrad)" stroke="#946d34" stroke-width="1.2" />
+                <g class="bellows-flywheel">
+                  <circle cx="174" cy="52" r="20" fill="#0c243d" stroke="url(#brassPipeGrad)" stroke-width="3.5" />
+                  <circle cx="174" cy="52" r="14" stroke="rgba(240, 207, 139, 0.45)" stroke-width="1" stroke-dasharray="3 3" />
+                  <line x1="174" y1="34" x2="174" y2="70" stroke="#d4a962" stroke-width="2" />
+                  <line x1="156" y1="52" x2="192" y2="52" stroke="#d4a962" stroke-width="2" />
+                  <circle cx="174" cy="52" r="4.5" fill="#f0cf8b" stroke="#071a2e" stroke-width="1.5" />
+                  <circle cx="174" cy="36" r="2.8" fill="#e37b42" />
+                </g>
+                <!-- Connecting Rod -->
+                <line class="bellows-rod" x1="174" y1="36" x2="165" y2="18" stroke="#f0cf8b" stroke-width="3" stroke-linecap="round" />
+              </g>
+            </svg>
+          </div>
+
+          <!-- Pump Counter & Operate Bellows Button -->
+          <div class="bellows-footer">
+            <div class="bellows-counter-row">
+              <span class="hud-label">Pumps</span>
+              <strong id="bellows-pump-count" class="bellows-count-num">0</strong>
+            </div>
+
+            <button
+              id="btn-operate-bellows"
+              class="bellows-operate-btn"
+              type="button"
+              aria-label="Operate Bellows"
+            >
+              <span class="bellows-btn-icon" aria-hidden="true">⇄</span>
+              <span>Operate Bellows</span>
+            </button>
+          </div>
+        </section>
       </aside>
 
       <!-- Pre-Gameplay Launch Staging Overlay (Kept for optional fallback / compatibility) -->

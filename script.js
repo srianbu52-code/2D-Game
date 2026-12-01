@@ -150,6 +150,15 @@
       }
       this.playTone(isDestination ? 523.25 : 440, 0.14, "triangle", 0.055, isDestination ? 784 : 659.25);
     }
+
+    playBellowsPump() {
+      if (!this.enabled) {
+        return;
+      }
+      // Low mechanical thump followed by rising air-rush tone
+      this.playTone(150, 0.14, "triangle", 0.06, 95);
+      this.playTone(280, 0.22, "sine", 0.035, 520);
+    }
   }
 
   /**
@@ -412,8 +421,8 @@
       this.drawPlayerMarker(t);
       if (this.showCornerRose) {
         this.drawCornerCompassRose(t);
+        this.drawScaleBar();
       }
-      this.drawScaleBar();
       this.drawChartNeatline();
       this.drawParticles();
     }
@@ -1836,6 +1845,131 @@
   }
 
   /**
+   * Interactive 2D Bellows Rig Machine.
+   * Tracks pumping actions, drives mechanical animations & Active/Inactive status,
+   * and exposes clean hooks for connecting the Air Pressure system in the next stage.
+   */
+  class BellowsRig {
+    constructor(sound) {
+      this.sound = sound;
+      this.elements = {
+        rig: document.getElementById("bellows-rig"),
+        operateBtn: document.getElementById("btn-operate-bellows"),
+        statusBadge: document.getElementById("bellows-status-badge"),
+        statusText: document.getElementById("bellows-status-text"),
+        pumpCount: document.getElementById("bellows-pump-count"),
+      };
+
+      this.pumpCount = 0;
+      this.active = false;
+      this.activeTimer = 0;
+      this.strokeDuration = 0.78;
+      this.pumpListeners = new Set();
+
+      this.syncUI();
+    }
+
+    /**
+     * Trigger one mechanical bellows pump stroke.
+     */
+    operate() {
+      this.pumpCount += 1;
+      this.active = true;
+      this.activeTimer = this.strokeDuration;
+
+      this.restartPumpAnimation();
+      this.syncUI();
+      this.sound.playBellowsPump();
+
+      const payload = {
+        pumpCount: this.pumpCount,
+        active: this.active,
+        pressureImpulse: 12,
+        timestamp: Date.now(),
+      };
+
+      for (const listener of this.pumpListeners) {
+        try {
+          listener(payload);
+        } catch (err) {
+          console.error("[BellowsRig] Pump listener error:", err);
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent("compassBellows:pump", { detail: payload }));
+      return payload;
+    }
+
+    restartPumpAnimation() {
+      const rig = this.elements.rig;
+      if (!rig) return;
+      rig.classList.remove("is-pumping");
+      // Force layout reflow so rapid clicks reliably replay the stroke animation.
+      void rig.offsetWidth;
+      rig.classList.add("is-pumping");
+    }
+
+    step(dt) {
+      if (!this.active) {
+        return;
+      }
+      this.activeTimer = Math.max(0, this.activeTimer - dt);
+      if (this.activeTimer === 0) {
+        this.active = false;
+        if (this.elements.rig) {
+          this.elements.rig.classList.remove("is-pumping");
+        }
+        this.syncUI();
+      }
+    }
+
+    syncUI() {
+      const { rig, statusBadge, statusText, pumpCount } = this.elements;
+
+      if (rig) {
+        rig.classList.toggle("is-active", this.active);
+      }
+      if (statusBadge) {
+        statusBadge.classList.toggle("is-active", this.active);
+        statusBadge.classList.toggle("is-inactive", !this.active);
+      }
+      if (statusText) {
+        statusText.textContent = this.active ? "Active" : "Inactive";
+      }
+      if (pumpCount) {
+        pumpCount.textContent = String(this.pumpCount);
+      }
+    }
+
+    /**
+     * Register a callback for future Air Pressure integration.
+     */
+    onPump(callback) {
+      if (typeof callback === "function") {
+        this.pumpListeners.add(callback);
+      }
+      return () => this.pumpListeners.delete(callback);
+    }
+
+    reset() {
+      this.pumpCount = 0;
+      this.active = false;
+      this.activeTimer = 0;
+      if (this.elements.rig) {
+        this.elements.rig.classList.remove("is-pumping");
+      }
+      this.syncUI();
+    }
+
+    getState() {
+      return {
+        active: this.active,
+        pumpCount: this.pumpCount,
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -1849,6 +1983,7 @@
       this.hud = new PlayerHUD(this.elements.container);
       this.compass = new CompassNavigator(this.mapRenderer);
       this.player = new PlayerController(this.mapRenderer, this.compass, this.hud, this.sound);
+      this.bellows = new BellowsRig(this.sound);
 
       this.assets = {
         images: new Map(),
@@ -2032,6 +2167,13 @@
         });
       }
 
+      const operateBellowsBtn = this.bellows.elements.operateBtn;
+      if (operateBellowsBtn) {
+        operateBellowsBtn.addEventListener("click", () => {
+          this.bellows.operate();
+        });
+      }
+
       // Close modal buttons & backdrop click
       Object.values(modals).forEach((modalEl) => {
         if (!modalEl) return;
@@ -2208,6 +2350,7 @@
 
       const reduceMotion = this.reduceMotionQuery.matches;
       this.player.step(dt, reduceMotion);
+      this.bellows.step(dt);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }

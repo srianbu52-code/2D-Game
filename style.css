@@ -1603,6 +1603,227 @@ body {
 }
 
 /* ==========================================================================
+   Interactive 2D Bellows Rig Machine (Bottom-Right Engine Deck)
+   ========================================================================== */
+
+.bellows-rig {
+  position: absolute;
+  right: clamp(16px, 2.2vw, 28px);
+  bottom: clamp(12px, 2vh, 20px);
+  z-index: 15;
+  width: clamp(194px, 16.2vw, 236px);
+  padding: clamp(8px, 1.2vh, 12px) clamp(10px, 1.1vw, 14px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition:
+    border-color var(--transition-ui),
+    box-shadow var(--transition-ui);
+}
+
+.bellows-rig.is-active {
+  border-color: rgba(86, 194, 196, 0.72);
+  box-shadow:
+    0 12px 28px rgba(1, 7, 15, 0.7),
+    0 0 22px rgba(86, 194, 196, 0.22),
+    inset 0 1px 0 rgba(126, 227, 234, 0.26);
+}
+
+.bellows-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bellows-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 169, 98, 0.28);
+  background: rgba(4, 15, 29, 0.78);
+  font-size: clamp(0.6rem, 0.74vw, 0.68rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition:
+    border-color var(--transition-ui),
+    color var(--transition-ui),
+    background-color var(--transition-ui);
+}
+
+.bellows-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #6b7b8c;
+  transition: background-color var(--transition-ui), box-shadow var(--transition-ui);
+}
+
+.bellows-status.is-active {
+  border-color: rgba(86, 194, 196, 0.72);
+  background: rgba(14, 52, 68, 0.88);
+  color: #8ff2f4;
+}
+
+.bellows-status.is-active .bellows-status-dot {
+  background-color: #56c2c4;
+  box-shadow: 0 0 8px rgba(86, 194, 196, 0.95);
+}
+
+.bellows-stage {
+  position: relative;
+  width: 100%;
+  padding: 4px 4px 2px;
+  border-radius: 7px;
+  background: radial-gradient(circle at 55% 45%, rgba(16, 48, 80, 0.55) 0%, rgba(4, 14, 26, 0.72) 100%);
+  border: 1px solid rgba(212, 169, 98, 0.22);
+}
+
+.bellows-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Mechanical Sub-Assemblies */
+.bellows-folds {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.bellows-top-plate {
+  transform-origin: 116px 29px;
+}
+
+.bellows-flywheel {
+  transform-origin: 174px 52px;
+}
+
+.bellows-rod {
+  transform-origin: 165px 18px;
+}
+
+.bellows-valve-needle {
+  transform-origin: 56px 64px;
+}
+
+.bellows-air-burst {
+  opacity: 0;
+}
+
+.air-gust {
+  stroke: #7ee3ea;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.air-puff {
+  fill: rgba(143, 242, 244, 0.78);
+}
+
+/* Pumping Animation Cycle */
+.bellows-rig.is-pumping .bellows-folds {
+  animation: bellows-compress 760ms cubic-bezier(0.35, 0, 0.25, 1) forwards;
+}
+
+.bellows-rig.is-pumping .bellows-top-plate {
+  animation: bellows-plate-drop 760ms cubic-bezier(0.35, 0, 0.25, 1) forwards;
+}
+
+.bellows-rig.is-pumping .bellows-flywheel {
+  animation: bellows-wheel-spin 760ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.bellows-rig.is-pumping .bellows-rod {
+  animation: bellows-rod-rock 760ms ease-in-out forwards;
+}
+
+.bellows-rig.is-pumping .bellows-valve-needle {
+  animation: bellows-valve-kick 760ms ease-out forwards;
+}
+
+.bellows-rig.is-pumping .bellows-air-burst {
+  animation: bellows-air-jet 760ms ease-out forwards;
+}
+
+/* Counter & Operate Bellows Button */
+.bellows-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bellows-counter-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.bellows-count-num {
+  font-family: var(--font-display);
+  font-size: clamp(0.86rem, 1.05vw, 0.98rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-light);
+}
+
+.bellows-operate-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: clamp(7px, 1.05vh, 10px) 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(240, 207, 139, 0.62);
+  background: linear-gradient(180deg, #9d712f 0%, #6d4b1b 100%);
+  color: #fff9ee;
+  font-family: var(--font-display);
+  font-size: clamp(0.72rem, 0.88vw, 0.82rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    0 6px 14px rgba(1, 7, 15, 0.52),
+    inset 0 1px 0 rgba(255, 244, 214, 0.32);
+  transition:
+    transform var(--transition-ui),
+    border-color var(--transition-ui),
+    background var(--transition-ui),
+    box-shadow var(--transition-ui);
+}
+
+.bellows-operate-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--brass-light);
+  background: linear-gradient(180deg, #b88539 0%, #7f5720 100%);
+  box-shadow:
+    0 8px 20px rgba(1, 7, 15, 0.62),
+    0 0 18px rgba(240, 207, 139, 0.28);
+}
+
+.bellows-operate-btn:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+.bellows-operate-btn:focus-visible {
+  outline: 2px solid var(--brass-light);
+  outline-offset: 2px;
+}
+
+.bellows-btn-icon {
+  font-size: 0.95em;
+  color: #ffe8b8;
+}
+
+/* ==========================================================================
    Laptop & Shorter Viewport Tuning
    ========================================================================== */
 
@@ -1630,17 +1851,23 @@ body {
   }
 
   .hud-bottom-dock {
-    width: min(500px, 46%);
+    width: min(470px, 44%);
   }
 
   .compass-dial-btn {
-    width: 128px;
-    height: 128px;
+    width: 124px;
+    height: 124px;
   }
 
   .compass-readout {
-    width: 158px;
+    width: 156px;
     padding: 6px 10px;
+  }
+
+  .bellows-rig {
+    width: 186px;
+    padding: 7px 10px;
+    gap: 5px;
   }
 }
 
@@ -1655,13 +1882,92 @@ body {
   }
 
   .hud-bottom-dock {
-    width: min(500px, 50%);
+    width: min(460px, 44%);
   }
 }
 
 /* ==========================================================================
    Animations & Accessibility
    ========================================================================== */
+
+@keyframes bellows-compress {
+  0% {
+    transform: scaleY(1);
+  }
+  42% {
+    transform: scaleY(0.56);
+  }
+  72% {
+    transform: scaleY(1.04);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes bellows-plate-drop {
+  0% {
+    transform: translateY(0);
+  }
+  42% {
+    transform: translateY(23px);
+  }
+  72% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes bellows-wheel-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bellows-rod-rock {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  42% {
+    transform: translateY(18px) rotate(-14deg);
+  }
+  75% {
+    transform: translateY(-2px) rotate(6deg);
+  }
+}
+
+@keyframes bellows-valve-kick {
+  0% {
+    transform: rotate(0deg);
+  }
+  38% {
+    transform: rotate(68deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes bellows-air-jet {
+  0% {
+    opacity: 0;
+    transform: translateX(6px) scale(0.85);
+  }
+  32% {
+    opacity: 1;
+    transform: translateX(-3px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-16px) scale(1.1);
+  }
+}
 
 @keyframes beacon-pulse {
   0%,
@@ -1730,7 +2036,13 @@ body {
   .menu-compass,
   .menu-shell,
   .dest-bug-beacon,
-  .hud-bar-fill::after {
+  .hud-bar-fill::after,
+  .bellows-rig.is-pumping .bellows-folds,
+  .bellows-rig.is-pumping .bellows-top-plate,
+  .bellows-rig.is-pumping .bellows-flywheel,
+  .bellows-rig.is-pumping .bellows-rod,
+  .bellows-rig.is-pumping .bellows-valve-needle,
+  .bellows-rig.is-pumping .bellows-air-burst {
     animation: none;
   }
 
