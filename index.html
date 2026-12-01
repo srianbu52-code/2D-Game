@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Compass Bellows — 2D Browser Game" />
+  <title>Compass Bellows</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main class="viewport-wrapper">
+    <section
+      id="game-container"
+      class="game-container"
+      aria-label="Compass Bellows Game Viewport"
+    >
+      <!-- Primary 2D Rendering Surface -->
+      <canvas
+        id="game-canvas"
+        class="game-canvas"
+        width="1280"
+        height="720"
+        aria-label="Game Canvas"
+      ></canvas>
+
+      <!-- Standby Placeholder Overlay (shown after loading, before gameplay is implemented) -->
+      <div id="standby-overlay" class="standby-overlay is-hidden" aria-live="polite">
+        <div class="standby-card">
+          <p class="standby-eyebrow">Engine Ready</p>
+          <h2 class="standby-title">Compass Bellows</h2>
+          <p class="standby-subtitle">
+            Canvas and asset pipeline initialized. Gameplay modules are ready to be attached.
+          </p>
+        </div>
+      </div>
+
+      <!-- Loading Screen Overlay -->
+      <div
+        id="loading-screen"
+        class="loading-screen"
+        role="status"
+        aria-live="polite"
+        aria-label="Loading Compass Bellows"
+      >
+        <div class="loading-content">
+          <div class="compass-emblem" aria-hidden="true">
+            <span class="compass-ring"></span>
+            <span class="compass-needle"></span>
+            <span class="compass-core"></span>
+          </div>
+
+          <h1 class="game-title">Compass Bellows</h1>
+          <p id="loading-status" class="loading-status">Initializing systems...</p>
+
+          <div
+            class="progress-track"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            aria-labelledby="loading-status"
+          >
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+
+          <span id="loading-percent" class="loading-percent">0%</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

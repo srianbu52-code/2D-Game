@@ -1,0 +1,286 @@
+/* ==========================================================================
+   Compass Bellows — Main Stylesheet
+   ========================================================================== */
+
+:root {
+  --bg-outer: #0b0e13;
+  --bg-radial: #161d26;
+  --bg-stage: #11161d;
+  --surface-card: rgba(18, 24, 33, 0.9);
+  --border-subtle: rgba(212, 169, 98, 0.25);
+  --border-strong: rgba(212, 169, 98, 0.55);
+
+  --accent-brass: #d4a962;
+  --accent-ember: #e07a45;
+  --text-primary: #f2ede4;
+  --text-muted: #9aa5b5;
+
+  --shadow-stage: 0 24px 60px rgba(0, 0, 0, 0.65);
+  --radius-stage: 12px;
+  --transition-overlay: 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Base Reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-outer);
+  background-image: radial-gradient(circle at 50% 40%, var(--bg-radial) 0%, var(--bg-outer) 75%);
+  color: var(--text-primary);
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Responsive Desktop / Laptop Centering Wrapper */
+.viewport-wrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 2.2vw, 32px);
+}
+
+/* 16:9 Responsive Game Container */
+.game-container {
+  position: relative;
+  width: min(100%, calc((100vh - clamp(24px, 4.4vw, 64px)) * 16 / 9), 1440px);
+  aspect-ratio: 16 / 9;
+  background-color: var(--bg-stage);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-stage);
+  box-shadow: var(--shadow-stage);
+  overflow: hidden;
+}
+
+/* Canvas fills the responsive container cleanly */
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #131922 0%, #0d1117 100%);
+}
+
+/* ==========================================================================
+   Loading Screen Overlay
+   ========================================================================== */
+
+.loading-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(212, 169, 98, 0.08) 0%, transparent 58%),
+    linear-gradient(180deg, #141b24 0%, #0d1118 100%);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--transition-overlay),
+    visibility var(--transition-overlay);
+}
+
+.loading-screen.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loading-content {
+  width: min(420px, 86%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: clamp(10px, 1.8vh, 16px);
+}
+
+/* Decorative Compass Emblem */
+.compass-emblem {
+  position: relative;
+  width: clamp(56px, 7vw, 76px);
+  height: clamp(56px, 7vw, 76px);
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.compass-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  box-shadow:
+    inset 0 0 18px rgba(212, 169, 98, 0.14),
+    0 0 22px rgba(212, 169, 98, 0.12);
+}
+
+.compass-ring::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1px dashed rgba(212, 169, 98, 0.35);
+}
+
+.compass-needle {
+  position: relative;
+  width: 6px;
+  height: 54%;
+  background: linear-gradient(
+    to bottom,
+    var(--accent-ember) 0%,
+    var(--accent-ember) 50%,
+    var(--text-muted) 50%,
+    var(--text-muted) 100%
+  );
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  animation: compass-sweep 2.8s ease-in-out infinite;
+}
+
+.compass-core {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--accent-brass);
+  border: 2px solid var(--bg-stage);
+}
+
+.game-title {
+  font-size: clamp(1.5rem, 3vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.loading-status {
+  font-size: clamp(0.8rem, 1.2vw, 0.95rem);
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  min-height: 1.4em;
+}
+
+/* Progress Bar */
+.progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-brass) 0%, var(--accent-ember) 100%);
+  box-shadow: 0 0 12px rgba(224, 122, 69, 0.45);
+  transition: width 180ms ease-out;
+}
+
+.loading-percent {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-brass);
+  letter-spacing: 0.06em;
+}
+
+/* ==========================================================================
+   Standby Overlay (Pre-Gameplay Shell State)
+   ========================================================================== */
+
+.standby-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--transition-overlay),
+    visibility var(--transition-overlay);
+}
+
+.standby-overlay.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.standby-card {
+  max-width: 460px;
+  padding: clamp(20px, 3vw, 32px);
+  border-radius: 10px;
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+  backdrop-filter: blur(8px);
+}
+
+.standby-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-brass);
+  margin-bottom: 8px;
+}
+
+.standby-title {
+  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+}
+
+.standby-subtitle {
+  font-size: clamp(0.85rem, 1.25vw, 0.98rem);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Animations & Accessibility
+   ========================================================================== */
+
+@keyframes compass-sweep {
+  0%,
+  100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compass-needle {
+    animation: none;
+  }
+
+  .loading-screen,
+  .standby-overlay,
+  .progress-fill {
+    transition: none;
+  }
+}
