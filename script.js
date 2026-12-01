@@ -43,6 +43,7 @@
     BOOT: "boot",
     LOADING: "loading",
     MENU: "menu",
+    HUD: "hud",
   });
 
   /**
@@ -909,6 +910,207 @@
   }
 
   /**
+   * Manages the Player Heads-Up Display (HUD) and exposes dynamic update methods.
+   * Holds sample defaults until actual gameplay mechanics are wired in.
+   */
+  class PlayerHUD {
+    constructor(container) {
+      this.container = container;
+      this.root = document.getElementById("game-hud");
+      this.elements = {
+        levelValue: document.getElementById("hud-level-value"),
+        phaseCard: document.getElementById("hud-phase-card"),
+        phaseValue: document.getElementById("hud-phase-value"),
+        phaseIcon: document.querySelector("#hud-phase-card .hud-phase-icon"),
+        progressValue: document.getElementById("hud-progress-value"),
+        progressTrack: document.getElementById("hud-progress-track"),
+        progressFill: document.getElementById("hud-progress-fill"),
+        energyValue: document.getElementById("hud-energy-value"),
+        energyTrack: document.getElementById("hud-energy-track"),
+        energyFill: document.getElementById("hud-energy-fill"),
+        airValue: document.getElementById("hud-air-value"),
+        airTrack: document.getElementById("hud-air-track"),
+        airFill: document.getElementById("hud-air-fill"),
+        forgeValue: document.getElementById("hud-forge-value"),
+        forgeTrack: document.getElementById("hud-forge-track"),
+        forgeFill: document.getElementById("hud-forge-fill"),
+      };
+
+      this.state = {
+        level: 3,
+        airPressure: 72,
+        airPressureMax: 100,
+        forgeTemp: 64,
+        forgeTempMax: 100,
+        energy: 85,
+        energyMax: 100,
+        progress: 58,
+        phase: "Expansion",
+      };
+
+      this.update(this.state);
+    }
+
+    show() {
+      if (!this.root) return;
+      this.root.classList.remove("is-hidden");
+      if (this.container) {
+        this.container.classList.add("is-hud-active");
+      }
+    }
+
+    hide() {
+      if (!this.root) return;
+      this.root.classList.add("is-hidden");
+      if (this.container) {
+        this.container.classList.remove("is-hud-active");
+      }
+    }
+
+    clamp(value, min, max) {
+      const numeric = Number(value);
+      if (Number.isNaN(numeric)) return min;
+      return Math.max(min, Math.min(max, numeric));
+    }
+
+    updateBarGauge(trackEl, fillEl, value, max) {
+      const safeMax = Math.max(1, Number(max) || 100);
+      const safeVal = this.clamp(value, 0, safeMax);
+      const pct = (safeVal / safeMax) * 100;
+
+      if (fillEl) {
+        fillEl.style.width = `${pct.toFixed(1)}%`;
+      }
+      if (trackEl) {
+        trackEl.setAttribute("aria-valuemax", String(safeMax));
+        trackEl.setAttribute("aria-valuenow", String(Math.round(safeVal)));
+      }
+      return { safeVal, safeMax, pct };
+    }
+
+    setLevel(level) {
+      const safeLevel = Math.max(1, Math.round(Number(level) || 1));
+      this.state.level = safeLevel;
+      if (this.elements.levelValue) {
+        this.elements.levelValue.textContent = String(safeLevel).padStart(2, "0");
+      }
+      return safeLevel;
+    }
+
+    setAirPressure(value, max = this.state.airPressureMax) {
+      const { safeVal, safeMax, pct } = this.updateBarGauge(
+        this.elements.airTrack,
+        this.elements.airFill,
+        value,
+        max
+      );
+      this.state.airPressure = safeVal;
+      this.state.airPressureMax = safeMax;
+      if (this.elements.airValue) {
+        this.elements.airValue.textContent = `${Math.round(pct)}%`;
+      }
+      return safeVal;
+    }
+
+    setForgeTemperature(value, max = this.state.forgeTempMax) {
+      const { safeVal, safeMax, pct } = this.updateBarGauge(
+        this.elements.forgeTrack,
+        this.elements.forgeFill,
+        value,
+        max
+      );
+      this.state.forgeTemp = safeVal;
+      this.state.forgeTempMax = safeMax;
+      if (this.elements.forgeValue) {
+        this.elements.forgeValue.textContent = `${Math.round(pct)}%`;
+      }
+      return safeVal;
+    }
+
+    setEnergy(current, max = this.state.energyMax) {
+      const { safeVal, safeMax } = this.updateBarGauge(
+        this.elements.energyTrack,
+        this.elements.energyFill,
+        current,
+        max
+      );
+      this.state.energy = safeVal;
+      this.state.energyMax = safeMax;
+      if (this.elements.energyValue) {
+        this.elements.energyValue.textContent = `${Math.round(safeVal)} / ${Math.round(safeMax)}`;
+      }
+      return safeVal;
+    }
+
+    setProgress(percent) {
+      const { safeVal } = this.updateBarGauge(
+        this.elements.progressTrack,
+        this.elements.progressFill,
+        percent,
+        100
+      );
+      this.state.progress = safeVal;
+      if (this.elements.progressValue) {
+        this.elements.progressValue.textContent = `${Math.round(safeVal)}%`;
+      }
+      return safeVal;
+    }
+
+    setPhase(phase) {
+      const normalized =
+        String(phase).trim().toLowerCase() === "contraction" ? "Contraction" : "Expansion";
+      this.state.phase = normalized;
+
+      const isExpansion = normalized === "Expansion";
+      if (this.elements.phaseCard) {
+        this.elements.phaseCard.classList.toggle("is-expansion", isExpansion);
+        this.elements.phaseCard.classList.toggle("is-contraction", !isExpansion);
+      }
+      if (this.elements.phaseValue) {
+        this.elements.phaseValue.textContent = normalized;
+      }
+      if (this.elements.phaseIcon) {
+        const pathData = isExpansion
+          ? "M8 8L4 12L8 16 M16 8L20 12L16 16 M4 12H9.5 M14.5 12H20"
+          : "M4 8L8 12L4 16 M20 8L16 12L20 16 M2 12H8 M16 12H22";
+        const pathEl = this.elements.phaseIcon.querySelector("path");
+        if (pathEl) {
+          pathEl.setAttribute("d", pathData);
+        }
+      }
+      return normalized;
+    }
+
+    update(data = {}) {
+      if (data.level !== undefined) this.setLevel(data.level);
+      if (data.airPressure !== undefined || data.airPressureMax !== undefined) {
+        this.setAirPressure(
+          data.airPressure !== undefined ? data.airPressure : this.state.airPressure,
+          data.airPressureMax !== undefined ? data.airPressureMax : this.state.airPressureMax
+        );
+      }
+      if (data.forgeTemp !== undefined || data.forgeTempMax !== undefined) {
+        this.setForgeTemperature(
+          data.forgeTemp !== undefined ? data.forgeTemp : this.state.forgeTemp,
+          data.forgeTempMax !== undefined ? data.forgeTempMax : this.state.forgeTempMax
+        );
+      }
+      if (data.energy !== undefined || data.energyMax !== undefined) {
+        this.setEnergy(
+          data.energy !== undefined ? data.energy : this.state.energy,
+          data.energyMax !== undefined ? data.energyMax : this.state.energyMax
+        );
+      }
+      if (data.progress !== undefined) this.setProgress(data.progress);
+      if (data.phase !== undefined) this.setPhase(data.phase);
+    }
+
+    getState() {
+      return { ...this.state };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -919,6 +1121,7 @@
 
       this.sound = new SoundManager();
       this.mapRenderer = new OceanMapRenderer(this.ctx);
+      this.hud = new PlayerHUD(this.elements.container);
 
       this.assets = {
         images: new Map(),
@@ -959,6 +1162,9 @@
       const quickSoundLabel = document.getElementById("quick-sound-label");
       const settingsSoundToggle = document.getElementById("settings-sound-toggle");
       const settingsSoundText = document.getElementById("settings-sound-text");
+      const hudSoundBtn = document.getElementById("hud-sound-btn");
+      const hudSoundLabel = document.getElementById("hud-sound-label");
+      const hudMenuBtn = document.getElementById("hud-menu-btn");
 
       const modals = {
         play: document.getElementById("play-staging"),
@@ -988,6 +1194,9 @@
         quickSoundLabel,
         settingsSoundToggle,
         settingsSoundText,
+        hudSoundBtn,
+        hudSoundLabel,
+        hudMenuBtn,
         modals,
       };
     }
@@ -1022,6 +1231,8 @@
         creditsBtn,
         quickSoundBtn,
         settingsSoundToggle,
+        hudSoundBtn,
+        hudMenuBtn,
         modals,
       } = this.elements;
 
@@ -1033,7 +1244,7 @@
       if (playBtn) {
         playBtn.addEventListener("click", () => {
           this.sound.playClick();
-          this.openModal("play", playBtn);
+          this.enterHudView();
         });
       }
 
@@ -1061,9 +1272,6 @@
       const handleSoundToggle = () => {
         this.sound.toggle();
         this.syncSoundUI();
-        if (!this.sound.enabled) {
-          // Visual feedback already updated; muted state produces no tone.
-        }
       };
 
       if (quickSoundBtn) {
@@ -1072,6 +1280,17 @@
 
       if (settingsSoundToggle) {
         settingsSoundToggle.addEventListener("click", handleSoundToggle);
+      }
+
+      if (hudSoundBtn) {
+        hudSoundBtn.addEventListener("click", handleSoundToggle);
+      }
+
+      if (hudMenuBtn) {
+        hudMenuBtn.addEventListener("click", () => {
+          this.sound.playClose();
+          this.returnToMenu();
+        });
       }
 
       // Close modal buttons & backdrop click
@@ -1088,12 +1307,18 @@
     }
 
     /**
-     * Synchronize Sound ON/OFF UI between Settings toggle and Quick Sound pill.
+     * Synchronize Sound ON/OFF UI between Settings toggle, Quick Sound pill, and HUD control.
      */
     syncSoundUI() {
       const isOn = this.sound.enabled;
-      const { quickSoundBtn, quickSoundLabel, settingsSoundToggle, settingsSoundText } =
-        this.elements;
+      const {
+        quickSoundBtn,
+        quickSoundLabel,
+        settingsSoundToggle,
+        settingsSoundText,
+        hudSoundBtn,
+        hudSoundLabel,
+      } = this.elements;
 
       if (quickSoundBtn) {
         quickSoundBtn.classList.toggle("is-muted", !isOn);
@@ -1108,6 +1333,35 @@
       }
       if (settingsSoundText) {
         settingsSoundText.textContent = isOn ? "ON" : "OFF";
+      }
+      if (hudSoundBtn) {
+        hudSoundBtn.classList.toggle("is-muted", !isOn);
+        hudSoundBtn.setAttribute("aria-pressed", String(isOn));
+      }
+      if (hudSoundLabel) {
+        hudSoundLabel.textContent = isOn ? "ON" : "OFF";
+      }
+    }
+
+    /**
+     * Transition from Main Menu into the ocean map + Player HUD view.
+     */
+    enterHudView() {
+      this.closeActiveModal(false);
+      this.state = GameState.HUD;
+      this.elements.mainMenu.classList.add("is-hidden");
+      this.hud.show();
+    }
+
+    /**
+     * Return from the Player HUD view back to the Main Menu.
+     */
+    returnToMenu() {
+      this.hud.hide();
+      this.state = GameState.MENU;
+      this.elements.mainMenu.classList.remove("is-hidden");
+      if (this.elements.playBtn) {
+        this.elements.playBtn.focus();
       }
     }
 
@@ -1152,9 +1406,15 @@
     }
 
     handleKeyDown(event) {
-      if (event.key === "Escape" && this.activeModal) {
+      if (event.key !== "Escape") {
+        return;
+      }
+      if (this.activeModal) {
         this.sound.playClose();
         this.closeActiveModal();
+      } else if (this.state === GameState.HUD) {
+        this.sound.playClose();
+        this.returnToMenu();
       }
     }
 

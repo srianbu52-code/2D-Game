@@ -980,6 +980,398 @@ body {
 }
 
 /* ==========================================================================
+   Player HUD (Nautical Adventure Heads-Up Display)
+   ========================================================================== */
+
+.game-container.is-hud-active .coord-stamp {
+  opacity: 0;
+}
+
+.game-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--transition-overlay),
+    visibility var(--transition-overlay);
+}
+
+.game-hud.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Shared Nautical Brass & Navy Plaque */
+.hud-plaque {
+  position: relative;
+  pointer-events: auto;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(13, 39, 69, 0.9) 0%, rgba(5, 18, 34, 0.93) 100%);
+  border: 1px solid rgba(212, 169, 98, 0.45);
+  box-shadow:
+    0 10px 24px rgba(1, 7, 15, 0.62),
+    inset 0 1px 0 rgba(240, 207, 139, 0.22),
+    inset 0 0 14px rgba(8, 28, 52, 0.65);
+  backdrop-filter: blur(8px);
+}
+
+/* Subtle corner rivet accents on HUD plaques */
+.hud-plaque::before,
+.hud-plaque::after {
+  content: "";
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(240, 207, 139, 0.55);
+  top: 5px;
+  pointer-events: none;
+}
+
+.hud-plaque::before {
+  left: 5px;
+}
+
+.hud-plaque::after {
+  right: 5px;
+}
+
+/* Top HUD Perimeter Bar */
+.hud-top-bar {
+  position: absolute;
+  top: clamp(10px, 1.8vh, 18px);
+  left: clamp(16px, 2.2vw, 28px);
+  right: clamp(16px, 2.2vw, 28px);
+  display: grid;
+  grid-template-columns: auto minmax(200px, 1fr) auto;
+  align-items: center;
+  gap: clamp(10px, 1.5vw, 20px);
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1vw, 12px);
+}
+
+.hud-icon {
+  width: clamp(22px, 2vw, 26px);
+  height: clamp(22px, 2vw, 26px);
+  display: grid;
+  place-items: center;
+  color: var(--brass-light);
+  flex-shrink: 0;
+}
+
+.hud-icon--sm {
+  width: 16px;
+  height: 16px;
+}
+
+.hud-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.hud-icon--air {
+  color: #7ee3ea;
+}
+
+.hud-icon--forge {
+  color: #ff9c59;
+}
+
+.hud-icon--energy {
+  color: #f5d88b;
+}
+
+.hud-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.hud-label {
+  font-size: clamp(0.58rem, 0.72vw, 0.68rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.hud-value {
+  font-family: var(--font-display);
+  font-size: clamp(0.88rem, 1.2vw, 1.06rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass-light);
+}
+
+.hud-stat-num {
+  font-size: clamp(0.76rem, 0.95vw, 0.88rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-parchment);
+  letter-spacing: 0.04em;
+}
+
+/* Level Plaque */
+.hud-level {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: clamp(6px, 1vh, 9px) clamp(12px, 1.3vw, 16px);
+}
+
+/* Environmental Phase Indicator */
+.hud-phase {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: clamp(6px, 1vh, 9px) clamp(12px, 1.3vw, 16px);
+  transition:
+    border-color var(--transition-ui),
+    box-shadow var(--transition-ui);
+}
+
+.hud-phase.is-expansion {
+  border-color: rgba(86, 194, 196, 0.62);
+  box-shadow:
+    0 10px 24px rgba(1, 7, 15, 0.62),
+    0 0 18px rgba(86, 194, 196, 0.18),
+    inset 0 1px 0 rgba(126, 227, 234, 0.25);
+}
+
+.hud-phase.is-expansion .hud-phase-icon,
+.hud-phase.is-expansion .hud-value {
+  color: #7ee3ea;
+}
+
+.hud-phase.is-contraction {
+  border-color: rgba(227, 123, 66, 0.66);
+  box-shadow:
+    0 10px 24px rgba(1, 7, 15, 0.62),
+    0 0 18px rgba(227, 123, 66, 0.2),
+    inset 0 1px 0 rgba(246, 180, 94, 0.25);
+}
+
+.hud-phase.is-contraction .hud-phase-icon,
+.hud-phase.is-contraction .hud-value {
+  color: #f6b45e;
+}
+
+/* Center Game / Voyage Progress Bar */
+.hud-progress-card {
+  width: min(340px, 100%);
+  justify-self: center;
+  padding: clamp(7px, 1vh, 10px) clamp(14px, 1.4vw, 18px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-progress-head,
+.hud-energy-head,
+.hud-gauge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-title-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Energy Plaque */
+.hud-energy-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: clamp(148px, 14vw, 185px);
+  padding: clamp(6px, 1vh, 9px) clamp(12px, 1.3vw, 15px);
+}
+
+.hud-energy-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* HUD Utility Buttons (Sound & Return to Menu) */
+.hud-utility-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-action-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: clamp(7px, 1vh, 9px) clamp(10px, 1.1vw, 13px);
+  border-radius: 8px;
+  border: 1px solid rgba(212, 169, 98, 0.42);
+  background: linear-gradient(180deg, rgba(16, 44, 77, 0.9) 0%, rgba(7, 22, 41, 0.94) 100%);
+  color: var(--text-parchment);
+  font-family: var(--font-display);
+  font-size: clamp(0.68rem, 0.85vw, 0.78rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(1, 7, 15, 0.52);
+  transition:
+    transform var(--transition-ui),
+    border-color var(--transition-ui),
+    background var(--transition-ui),
+    color var(--transition-ui);
+}
+
+.hud-action-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--brass-light);
+  background: linear-gradient(180deg, rgba(25, 65, 108, 0.96) 0%, rgba(10, 31, 56, 0.96) 100%);
+  color: #fff8ea;
+}
+
+.hud-action-btn:focus-visible {
+  outline: 2px solid var(--brass-light);
+  outline-offset: 2px;
+}
+
+.hud-action-btn.is-muted .sound-dot {
+  background-color: #6b7b8c;
+  box-shadow: none;
+}
+
+/* Bottom Instrument Console (Air Pressure & Forge Temperature) */
+.hud-bottom-dock {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(12px, 2vh, 20px);
+  transform: translateX(-50%);
+  width: min(560px, 48%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(10px, 1.4vw, 16px);
+}
+
+.hud-gauge-card {
+  padding: clamp(8px, 1.2vh, 12px) clamp(12px, 1.4vw, 16px);
+}
+
+.hud-gauge-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-gauge-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Animated Progress Bar Tracks & Fills */
+.hud-bar-track {
+  position: relative;
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(2, 10, 20, 0.85);
+  border: 1px solid rgba(212, 169, 98, 0.28);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.hud-bar-track--voyage {
+  height: 8px;
+}
+
+.hud-bar-track--energy {
+  height: 7px;
+}
+
+/* Subtle calibrated tick marks over gauge tracks */
+.hud-bar-track--air::after,
+.hud-bar-track--forge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(25% - 1px),
+    rgba(255, 255, 255, 0.14) calc(25% - 1px),
+    rgba(255, 255, 255, 0.14) 25%
+  );
+  pointer-events: none;
+}
+
+.hud-bar-fill {
+  position: relative;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Flowing shimmer across bars */
+.hud-bar-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: hud-bar-sheen 3.4s ease-in-out infinite;
+}
+
+.hud-bar-fill--voyage {
+  background: linear-gradient(90deg, #9b702c 0%, #d4a962 55%, #f5da98 100%);
+  box-shadow: 0 0 10px rgba(240, 207, 139, 0.48);
+}
+
+.hud-bar-beacon {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translate(25%, -50%);
+  background: #fff8e2;
+  box-shadow: 0 0 8px #fff2c6;
+}
+
+.hud-bar-fill--energy {
+  background: linear-gradient(90deg, #1b7888 0%, #4ec4ca 60%, #98f0f2 100%);
+  box-shadow: 0 0 10px rgba(86, 194, 196, 0.45);
+}
+
+.hud-bar-fill--air {
+  background: linear-gradient(90deg, #155c8a 0%, #2e9bb8 55%, #84e6ec 100%);
+  box-shadow: 0 0 12px rgba(86, 194, 196, 0.45);
+}
+
+.hud-bar-fill--forge {
+  background: linear-gradient(90deg, #8c3416 0%, #d9642c 55%, #ffbd59 100%);
+  box-shadow: 0 0 12px rgba(227, 123, 66, 0.5);
+}
+
+/* ==========================================================================
    Laptop & Shorter Viewport Tuning
    ========================================================================== */
 
@@ -1005,11 +1397,40 @@ body {
   .coord-stamp {
     display: none;
   }
+
+  .hud-bottom-dock {
+    width: min(500px, 46%);
+  }
+}
+
+@media (max-width: 1180px) {
+  .hud-top-bar {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+  }
+
+  .hud-energy-card {
+    min-width: 132px;
+  }
+
+  .hud-bottom-dock {
+    width: min(500px, 50%);
+  }
 }
 
 /* ==========================================================================
    Animations & Accessibility
    ========================================================================== */
+
+@keyframes hud-bar-sheen {
+  0% {
+    transform: translateX(-110%);
+  }
+  45%,
+  100% {
+    transform: translateX(130%);
+  }
+}
 
 @keyframes compass-sweep {
   0%,
@@ -1056,16 +1477,19 @@ body {
   .compass-svg-dashed,
   .compass-svg-needle,
   .menu-compass,
-  .menu-shell {
+  .menu-shell,
+  .hud-bar-fill::after {
     animation: none;
   }
 
   .loading-screen,
   .main-menu,
+  .game-hud,
   .modal-overlay,
   .nautical-panel,
   .menu-btn,
   .menu-btn::before,
+  .hud-bar-fill,
   .progress-fill {
     transition: none;
   }
