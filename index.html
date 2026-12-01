@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Compass Bellows — 2D Browser Game" />
+  <meta name="description" content="Compass Bellows — 2D Nautical Adventure Browser Game" />
   <title>Compass Bellows</title>
   <link rel="stylesheet" href="style.css" />
   <script src="script.js" defer></script>
@@ -15,23 +15,303 @@
       class="game-container"
       aria-label="Compass Bellows Game Viewport"
     >
-      <!-- Primary 2D Rendering Surface -->
+      <!-- Primary 2D Rendering Surface (Ocean Map & Animated Navigation Backdrop) -->
       <canvas
         id="game-canvas"
         class="game-canvas"
         width="1280"
         height="720"
-        aria-label="Game Canvas"
+        aria-label="Nautical Ocean Map Canvas"
       ></canvas>
 
-      <!-- Standby Placeholder Overlay (shown after loading, before gameplay is implemented) -->
-      <div id="standby-overlay" class="standby-overlay is-hidden" aria-live="polite">
-        <div class="standby-card">
-          <p class="standby-eyebrow">Engine Ready</p>
-          <h2 class="standby-title">Compass Bellows</h2>
-          <p class="standby-subtitle">
-            Canvas and asset pipeline initialized. Gameplay modules are ready to be attached.
+      <!-- Vintage Vignette & Corner Frame Flourishes -->
+      <div class="nautical-frame" aria-hidden="true">
+        <span class="frame-corner frame-corner--tl"></span>
+        <span class="frame-corner frame-corner--tr"></span>
+        <span class="frame-corner frame-corner--bl"></span>
+        <span class="frame-corner frame-corner--br"></span>
+        <span class="coord-stamp coord-stamp--tl">42° 18' N · 019° 44' W</span>
+        <span class="coord-stamp coord-stamp--br">MERIDIAN CHART · 1784</span>
+      </div>
+
+      <!-- Main Menu Screen -->
+      <div
+        id="main-menu"
+        class="main-menu is-hidden"
+        role="region"
+        aria-label="Main Menu"
+      >
+        <!-- Quick Sound Indicator Badge -->
+        <button
+          id="quick-sound-btn"
+          class="quick-sound-btn"
+          type="button"
+          aria-pressed="true"
+          aria-label="Toggle Sound Effects"
+          title="Toggle Sound Effects"
+        >
+          <span class="sound-dot" aria-hidden="true"></span>
+          <span id="quick-sound-label">Sound: ON</span>
+        </button>
+
+        <div class="menu-shell">
+          <!-- Nautical Compass Crest & Prominent Game Title -->
+          <header class="menu-header">
+            <div class="menu-compass" aria-hidden="true">
+              <svg class="compass-svg" viewBox="0 0 120 120" fill="none">
+                <circle class="compass-svg-outer" cx="60" cy="60" r="54" />
+                <circle class="compass-svg-dashed" cx="60" cy="60" r="44" />
+                <circle class="compass-svg-inner" cx="60" cy="60" r="24" />
+                <!-- Cardinal Ticks -->
+                <path class="compass-svg-ticks" d="M60 2V14 M60 106V118 M2 60H14 M106 60H118" />
+                <!-- Intercardinal Rays -->
+                <path class="compass-svg-rays" d="M22 22L36 36 M98 22L84 36 M22 98L36 84 M98 98L84 84" />
+                <!-- Compass Star -->
+                <g class="compass-svg-needle">
+                  <polygon class="needle-north" points="60,14 68,60 60,52 52,60" />
+                  <polygon class="needle-south" points="60,106 68,60 60,68 52,60" />
+                  <polygon class="needle-side" points="16,60 60,52 52,60 60,68" />
+                  <polygon class="needle-side" points="104,60 60,52 68,60 60,68" />
+                </g>
+                <circle class="compass-svg-pivot" cx="60" cy="60" r="5" />
+              </svg>
+            </div>
+
+            <p class="menu-kicker">Nautical Voyage &amp; Windcraft</p>
+            <h1 class="menu-title">COMPASS BELLOWS</h1>
+
+            <div class="title-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <span class="divider-diamond"></span>
+              <span class="divider-line"></span>
+            </div>
+          </header>
+
+          <!-- Primary Navigation Buttons -->
+          <nav class="menu-nav" aria-label="Primary Game Navigation">
+            <button
+              id="btn-play"
+              class="menu-btn menu-btn--primary"
+              type="button"
+              data-action="play"
+            >
+              <span class="btn-ornament" aria-hidden="true">✦</span>
+              <span class="btn-label">Play Game</span>
+              <span class="btn-arrow" aria-hidden="true">›</span>
+            </button>
+
+            <button
+              id="btn-instructions"
+              class="menu-btn"
+              type="button"
+              data-action="instructions"
+            >
+              <span class="btn-ornament" aria-hidden="true">◈</span>
+              <span class="btn-label">Instructions</span>
+              <span class="btn-arrow" aria-hidden="true">›</span>
+            </button>
+
+            <button
+              id="btn-settings"
+              class="menu-btn"
+              type="button"
+              data-action="settings"
+            >
+              <span class="btn-ornament" aria-hidden="true">⚙</span>
+              <span class="btn-label">Settings</span>
+              <span class="btn-arrow" aria-hidden="true">›</span>
+            </button>
+
+            <button
+              id="btn-credits"
+              class="menu-btn"
+              type="button"
+              data-action="credits"
+            >
+              <span class="btn-ornament" aria-hidden="true">⚓</span>
+              <span class="btn-label">Credits</span>
+              <span class="btn-arrow" aria-hidden="true">›</span>
+            </button>
+          </nav>
+
+          <footer class="menu-footer">
+            <span>Chart Room Ready</span>
+            <span class="footer-sep" aria-hidden="true">•</span>
+            <span>v0.1 Pre-Voyage Build</span>
+          </footer>
+        </div>
+      </div>
+
+      <!-- Pre-Gameplay Launch Staging Overlay (Triggered by Play Game) -->
+      <div
+        id="play-staging"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="staging-title"
+      >
+        <div class="nautical-panel">
+          <button
+            class="panel-close"
+            type="button"
+            data-close-modal
+            aria-label="Return to Main Menu"
+          >
+            ✕
+          </button>
+          <p class="panel-eyebrow">Harbor Departure</p>
+          <h2 id="staging-title" class="panel-title">Preparing the Voyage</h2>
+          <p class="panel-body">
+            The ocean charts are unfurled and the compass needle is steady.
+            Gameplay systems are scheduled for the next development phase.
           </p>
+          <div class="staging-status-box">
+            <span class="staging-pulse" aria-hidden="true"></span>
+            <span>Vessel Status: Docked &amp; Ready for Gameplay Modules</span>
+          </div>
+          <div class="panel-actions">
+            <button class="panel-btn" type="button" data-close-modal>
+              Return to Main Menu
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instructions Modal -->
+      <div
+        id="modal-instructions"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="instructions-title"
+      >
+        <div class="nautical-panel">
+          <button
+            class="panel-close"
+            type="button"
+            data-close-modal
+            aria-label="Close Instructions"
+          >
+            ✕
+          </button>
+          <p class="panel-eyebrow">Navigator's Manual</p>
+          <h2 id="instructions-title" class="panel-title">Instructions</h2>
+
+          <ul class="instruction-list">
+            <li>
+              <span class="instruction-badge">01</span>
+              <div>
+                <strong>Read the Compass Rose</strong>
+                <p>Track shifting wind bearings and keep your vessel aligned with safe sea lanes.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">02</span>
+              <div>
+                <strong>Stoke the Bellows</strong>
+                <p>Channel wind gusts into your sails to build momentum across treacherous currents.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">03</span>
+              <div>
+                <strong>Chart Unexplored Waters</strong>
+                <p>Navigate reefs, discover hidden islands, and reach distant harbor beacons.</p>
+              </div>
+            </li>
+          </ul>
+
+          <div class="panel-actions">
+            <button class="panel-btn" type="button" data-close-modal>Back to Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Modal (Sound ON / OFF) -->
+      <div
+        id="modal-settings"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+      >
+        <div class="nautical-panel">
+          <button
+            class="panel-close"
+            type="button"
+            data-close-modal
+            aria-label="Close Settings"
+          >
+            ✕
+          </button>
+          <p class="panel-eyebrow">Ship's Quarterdeck</p>
+          <h2 id="settings-title" class="panel-title">Settings</h2>
+
+          <div class="settings-list">
+            <div class="setting-row">
+              <div class="setting-info">
+                <strong>Sound Effects</strong>
+                <span>Enable or mute nautical UI chimes and upcoming audio cues.</span>
+              </div>
+              <button
+                id="settings-sound-toggle"
+                class="toggle-switch is-on"
+                type="button"
+                role="switch"
+                aria-checked="true"
+              >
+                <span class="toggle-track">
+                  <span class="toggle-thumb"></span>
+                </span>
+                <span id="settings-sound-text" class="toggle-label">ON</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-actions">
+            <button class="panel-btn" type="button" data-close-modal>Save &amp; Return</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Credits Modal -->
+      <div
+        id="modal-credits"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="credits-title"
+      >
+        <div class="nautical-panel">
+          <button
+            class="panel-close"
+            type="button"
+            data-close-modal
+            aria-label="Close Credits"
+          >
+            ✕
+          </button>
+          <p class="panel-eyebrow">Ship's Manifest</p>
+          <h2 id="credits-title" class="panel-title">Credits</h2>
+
+          <div class="credits-grid">
+            <div class="credit-item">
+              <span class="credit-role">Game Title</span>
+              <strong class="credit-name">Compass Bellows</strong>
+            </div>
+            <div class="credit-item">
+              <span class="credit-role">Architecture &amp; UI</span>
+              <strong class="credit-name">HTML5 · CSS3 · Vanilla JS</strong>
+            </div>
+            <div class="credit-item">
+              <span class="credit-role">Cartography &amp; Audio</span>
+              <strong class="credit-name">Procedural Canvas &amp; Web Audio</strong>
+            </div>
+          </div>
+
+          <div class="panel-actions">
+            <button class="panel-btn" type="button" data-close-modal>Back to Menu</button>
+          </div>
         </div>
       </div>
 
@@ -50,7 +330,7 @@
             <span class="compass-core"></span>
           </div>
 
-          <h1 class="game-title">Compass Bellows</h1>
+          <h2 class="game-title">Compass Bellows</h2>
           <p id="loading-status" class="loading-status">Initializing systems...</p>
 
           <div
