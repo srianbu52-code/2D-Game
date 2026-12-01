@@ -1522,6 +1522,21 @@ body {
   border-top: 1px solid rgba(212, 169, 98, 0.2);
 }
 
+.compass-pos-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compass-pos-num {
+  font-size: clamp(0.7rem, 0.86vw, 0.8rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-parchment);
+  letter-spacing: 0.04em;
+}
+
 .dest-dot {
   width: 6px;
   height: 6px;
@@ -1537,6 +1552,54 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Checkpoint Reached Banner */
+.hud-checkpoint-toast {
+  position: absolute;
+  top: clamp(72px, 11vh, 92px);
+  left: 50%;
+  transform: translate(-50%, 0) scale(1);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  border-color: rgba(86, 194, 196, 0.72);
+  box-shadow:
+    0 12px 28px rgba(1, 7, 15, 0.72),
+    0 0 22px rgba(86, 194, 196, 0.28);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: none;
+  transition:
+    opacity var(--transition-ui),
+    transform var(--transition-ui),
+    visibility var(--transition-ui);
+}
+
+.hud-checkpoint-toast.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -8px) scale(0.97);
+}
+
+.checkpoint-toast-beacon {
+  font-size: 1.05rem;
+  color: #7ee3ea;
+  text-shadow: 0 0 10px rgba(86, 194, 196, 0.85);
+}
+
+.checkpoint-toast-body {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.checkpoint-toast-title {
+  font-family: var(--font-display);
+  font-size: clamp(0.82rem, 1.05vw, 0.96rem);
+  color: var(--brass-light);
+  letter-spacing: 0.05em;
 }
 
 /* ==========================================================================

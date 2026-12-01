@@ -417,7 +417,7 @@
             </svg>
           </button>
 
-          <!-- Azimuth Degree & Destination Direction Readout -->
+          <!-- Azimuth Degree, Position & Destination Direction Readout -->
           <div class="hud-plaque compass-readout">
             <div class="compass-degree-row">
               <span class="hud-label">Azimuth</span>
@@ -425,6 +425,10 @@
                 <strong id="compass-degree-value" class="compass-degree-num">084°</strong>
                 <span id="compass-cardinal-value" class="compass-cardinal-tag">E</span>
               </span>
+            </div>
+            <div class="compass-pos-row">
+              <span class="hud-label">Position</span>
+              <strong id="compass-pos-value" class="compass-pos-num">186, 318</strong>
             </div>
             <div class="compass-dest-row">
               <span class="dest-dot" aria-hidden="true"></span>
@@ -434,6 +438,20 @@
             </div>
           </div>
         </section>
+
+        <!-- Checkpoint Reached Visual Banner -->
+        <div
+          id="hud-checkpoint-toast"
+          class="hud-plaque hud-checkpoint-toast is-hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="checkpoint-toast-beacon" aria-hidden="true">✦</span>
+          <div class="checkpoint-toast-body">
+            <span id="hud-checkpoint-eyebrow" class="hud-label">Checkpoint Reached</span>
+            <strong id="hud-checkpoint-title" class="checkpoint-toast-title">Calder Shoal (1/6)</strong>
+          </div>
+        </div>
       </aside>
 
       <!-- Pre-Gameplay Launch Staging Overlay (Kept for optional fallback / compatibility) -->

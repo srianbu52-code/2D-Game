@@ -143,6 +143,13 @@
     playToggleOn() {
       this.playTone(440, 0.08, "triangle", 0.05, 660);
     }
+
+    playCheckpoint(isDestination = false) {
+      if (!this.enabled) {
+        return;
+      }
+      this.playTone(isDestination ? 523.25 : 440, 0.14, "triangle", 0.055, isDestination ? 784 : 659.25);
+    }
   }
 
   /**
@@ -163,11 +170,11 @@
       // Primary navigation route from Port Calder (west) to Bellows Haven (east)
       this.primaryRoute = [
         { x: 186, y: 318, name: "Port Calder" },
-        { x: 295, y: 410 },
-        { x: 430, y: 505 },
-        { x: 640, y: 575 },
-        { x: 855, y: 485 },
-        { x: 965, y: 345 },
+        { x: 295, y: 410, name: "Calder Shoal" },
+        { x: 430, y: 505, name: "Gale Sound" },
+        { x: 640, y: 575, name: "Meridian Buoy" },
+        { x: 855, y: 485, name: "Azure Channel" },
+        { x: 965, y: 345, name: "Siren Pass" },
         { x: 1096, y: 224, name: "Bellows Haven" },
       ];
 
@@ -180,16 +187,69 @@
         { x: 1045, y: 175 },
       ];
 
+      this.channelRadius = 40;
+      this.sampledPrimaryRoute = this.sampleRoutePolyline(this.primaryRoute, 22, 24);
+      this.checkpoints = [];
+      this.wake = [];
+
       this.compassCenter = { x: 158, y: 558, radius: 82 };
       this.playerPos = { x: 186, y: 318 };
+      this.playerHeading = Math.atan2(1096 - 186, -(224 - 318));
+      this.playerSpeedRatio = 0;
       this.destination = { x: 1096, y: 224, label: "DESTINATION" };
       this.showCornerRose = true;
       this.sightlinePulse = 0;
     }
 
-    setPlayerPosition(x, y) {
+    /**
+     * Sample quadratic Bezier route segments into a cumulative arc-length polyline.
+     */
+    sampleRoutePolyline(points, curveOffsetY = 22, samplesPerSeg = 24) {
+      const samples = [];
+      let totalLength = 0;
+
+      for (let i = 0; i < points.length - 1; i += 1) {
+        const p0 = points[i];
+        const p2 = points[i + 1];
+        const ctrl = {
+          x: (p0.x + p2.x) * 0.5,
+          y: (p0.y + p2.y) * 0.5 + curveOffsetY,
+        };
+
+        const startStep = i === 0 ? 0 : 1;
+        for (let s = startStep; s <= samplesPerSeg; s += 1) {
+          const u = s / samplesPerSeg;
+          const inv = 1 - u;
+          const x = inv * inv * p0.x + 2 * inv * u * ctrl.x + u * u * p2.x;
+          const y = inv * inv * p0.y + 2 * inv * u * ctrl.y + u * u * p2.y;
+
+          if (samples.length > 0) {
+            const prev = samples[samples.length - 1];
+            totalLength += Math.hypot(x - prev.x, y - prev.y);
+          }
+          samples.push({ x, y, dist: totalLength });
+        }
+      }
+
+      return { samples, totalLength };
+    }
+
+    setPlayerPosition(x, y, heading = this.playerHeading, speedRatio = this.playerSpeedRatio) {
       this.playerPos.x = x;
       this.playerPos.y = y;
+      this.playerHeading = heading;
+      this.playerSpeedRatio = speedRatio;
+    }
+
+    setCheckpoints(checkpoints) {
+      this.checkpoints = checkpoints;
+    }
+
+    addWakePoint(x, y) {
+      this.wake.push({ x, y, life: 1 });
+      if (this.wake.length > 26) {
+        this.wake.shift();
+      }
     }
 
     setDestination(x, y, label = "DESTINATION") {
@@ -298,6 +358,19 @@
         this.sightlinePulse = Math.max(0, this.sightlinePulse - dt * 0.45);
       }
 
+      for (let i = this.wake.length - 1; i >= 0; i -= 1) {
+        this.wake[i].life -= dt * 1.15;
+        if (this.wake[i].life <= 0) {
+          this.wake.splice(i, 1);
+        }
+      }
+
+      for (const cp of this.checkpoints) {
+        if (cp.ripple > 0) {
+          cp.ripple = Math.max(0, cp.ripple - dt * 0.75);
+        }
+      }
+
       for (const p of this.particles) {
         p.x += p.speedX * dt;
         p.y += p.speedY * dt;
@@ -329,18 +402,99 @@
       this.drawAnimatedWaves(t);
       this.drawOceanCurrents(t);
       this.drawIslands(t);
+      this.drawNavigableChannel();
       this.drawNavigationRoute(this.secondaryRoute, t, true);
       this.drawNavigationRoute(this.primaryRoute, t, false);
       this.drawBearingSightline(t);
       this.drawOriginPortMarker();
-      this.drawPlayerMarker(t);
+      this.drawCheckpoints(t);
       this.drawDestinationMarker(t);
+      this.drawPlayerMarker(t);
       if (this.showCornerRose) {
         this.drawCornerCompassRose(t);
       }
       this.drawScaleBar();
       this.drawChartNeatline();
       this.drawParticles();
+    }
+
+    drawNavigableChannel() {
+      if (this.showCornerRose) {
+        return;
+      }
+      const samples = this.sampledPrimaryRoute.samples;
+      if (samples.length < 2) {
+        return;
+      }
+      const ctx = this.ctx;
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      samples.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+
+      // Outer navigable sea-lane border glow
+      ctx.lineWidth = this.channelRadius * 2 + 2;
+      ctx.strokeStyle = "rgba(86, 194, 196, 0.16)";
+      ctx.stroke();
+
+      // Inner navigable sea channel tint
+      ctx.lineWidth = this.channelRadius * 2 - 4;
+      ctx.strokeStyle = "rgba(24, 96, 126, 0.22)";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawCheckpoints(t) {
+      if (this.showCornerRose || this.checkpoints.length === 0) {
+        return;
+      }
+      const ctx = this.ctx;
+      ctx.save();
+
+      this.checkpoints.forEach((cp, idx) => {
+        const isFinal = idx === this.checkpoints.length - 1;
+        if (isFinal && !cp.reached) {
+          return;
+        }
+
+        ctx.save();
+        ctx.translate(cp.x, cp.y);
+
+        // Celebration arrival ripple
+        if (cp.ripple > 0) {
+          const r = 12 + (1 - cp.ripple) * 34;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(126, 227, 234, ${cp.ripple * 0.85})`;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+        }
+
+        if (!isFinal) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + idx);
+          ctx.beginPath();
+          ctx.arc(0, 0, cp.reached ? 9 : 7.5 + pulse * 1.8, 0, Math.PI * 2);
+          ctx.fillStyle = cp.reached ? "rgba(23, 86, 98, 0.92)" : "rgba(10, 32, 56, 0.88)";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = cp.reached ? "#7ee3ea" : "rgba(240, 207, 139, 0.85)";
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, cp.reached ? 3.5 : 2.6, 0, Math.PI * 2);
+          ctx.fillStyle = cp.reached ? "#f0cf8b" : "#56c2c4";
+          ctx.fill();
+        }
+
+        ctx.restore();
+      });
+
+      ctx.restore();
     }
 
     drawBearingSightline(t) {
@@ -369,32 +523,63 @@
       }
       const { x, y } = this.playerPos;
       const ctx = this.ctx;
-      const angle = Math.atan2(this.destination.x - x, -(this.destination.y - y));
+
+      // Water wake trail behind ship
+      if (this.wake.length > 0) {
+        ctx.save();
+        for (const w of this.wake) {
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, 2 + (1 - w.life) * 5, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(126, 227, 234, ${w.life * 0.28})`;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.translate(x, y);
 
-      // Subtle vessel ping aura
-      const ringScale = 10 + Math.sin(t * 2.2) * 2 + this.sightlinePulse * 14;
+      // Gentle vessel aura & ping ring
+      const ringScale = 14 + Math.sin(t * 2.4) * 1.8 + this.sightlinePulse * 14;
       ctx.beginPath();
       ctx.arc(0, 0, ringScale, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(240, 207, 139, ${0.35 + this.sightlinePulse * 0.4})`;
+      ctx.strokeStyle = `rgba(240, 207, 139, ${0.32 + this.sightlinePulse * 0.45})`;
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // Oriented vessel triangle marker pointing along destination azimuth
-      ctx.rotate(angle);
+      // Rotate ship to current sailing heading + subtle sea roll
+      const sway = Math.sin(t * 3.1) * (0.03 + this.playerSpeedRatio * 0.03);
+      ctx.rotate(this.playerHeading + sway);
+
+      // Wooden hull
       ctx.beginPath();
-      ctx.moveTo(0, -10);
-      ctx.lineTo(7, 8);
-      ctx.lineTo(0, 4);
-      ctx.lineTo(-7, 8);
+      ctx.moveTo(0, -14);
+      ctx.quadraticCurveTo(8.5, -3, 7, 11);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-7, 11);
+      ctx.quadraticCurveTo(-8.5, -3, 0, -14);
       ctx.closePath();
-      ctx.fillStyle = "#f0cf8b";
+      ctx.fillStyle = "#b88240";
       ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#061628";
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#f5e3ba";
       ctx.stroke();
+
+      // Billowing parchment mainsail
+      const sailCurve = 4.5 + this.playerSpeedRatio * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-7, 2);
+      ctx.quadraticCurveTo(0, -sailCurve, 7, 2);
+      ctx.quadraticCurveTo(0, 0, -7, 2);
+      ctx.closePath();
+      ctx.fillStyle = "#f7eed8";
+      ctx.fill();
+
+      // Bow lantern spark
+      ctx.beginPath();
+      ctx.arc(0, -11, 2.1, 0, Math.PI * 2);
+      ctx.fillStyle = "#7ee3ea";
+      ctx.fill();
 
       ctx.restore();
     }
@@ -695,7 +880,7 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      if (!isSecondary) {
+      if (!isSecondary && this.showCornerRose) {
         points.forEach((pt, idx) => {
           if (idx === 0 || idx === points.length - 1) return;
           ctx.beginPath();
@@ -1365,6 +1550,292 @@
   }
 
   /**
+   * Player Movement System.
+   * Supports smooth Arrow/WASD sailing constrained within map bounds and the
+   * designated sea-route corridor, updating compass, checkpoints, and HUD progress.
+   */
+  class PlayerController {
+    constructor(mapRenderer, compass, hud, sound) {
+      this.mapRenderer = mapRenderer;
+      this.compass = compass;
+      this.hud = hud;
+      this.sound = sound;
+
+      this.elements = {
+        posValue: document.getElementById("compass-pos-value"),
+        toast: document.getElementById("hud-checkpoint-toast"),
+        toastEyebrow: document.getElementById("hud-checkpoint-eyebrow"),
+        toastTitle: document.getElementById("hud-checkpoint-title"),
+      };
+
+      this.bounds = {
+        minX: 44,
+        maxX: CONFIG.logicalWidth - 44,
+        minY: 44,
+        maxY: CONFIG.logicalHeight - 44,
+      };
+
+      this.maxSpeed = 152;
+      this.accel = 9.5;
+      this.drag = 7.5;
+      this.checkpointRadius = 26;
+
+      this.pressedKeys = new Set();
+      this.active = false;
+      this.wakeTimer = 0;
+      this.toastTimer = 0;
+
+      this.reset();
+    }
+
+    reset() {
+      const route = this.mapRenderer.primaryRoute;
+      const start = route[0];
+      const dest = route[route.length - 1];
+
+      this.pos = { x: start.x, y: start.y };
+      this.vel = { x: 0, y: 0 };
+      this.heading = Math.atan2(dest.x - start.x, -(dest.y - start.y));
+
+      this.checkpoints = route.slice(1).map((pt, idx) => ({
+        x: pt.x,
+        y: pt.y,
+        name: pt.name || `Waypoint ${idx + 1}`,
+        reached: false,
+        ripple: 0,
+      }));
+
+      this.mapRenderer.setCheckpoints(this.checkpoints);
+      this.syncVisuals(0);
+    }
+
+    setActive(isActive) {
+      this.active = Boolean(isActive);
+      if (!this.active) {
+        this.clearKeys();
+      }
+    }
+
+    clearKeys() {
+      this.pressedKeys.clear();
+      this.vel.x = 0;
+      this.vel.y = 0;
+    }
+
+    isMovementKey(code) {
+      return (
+        code === "ArrowUp" ||
+        code === "ArrowDown" ||
+        code === "ArrowLeft" ||
+        code === "ArrowRight" ||
+        code === "KeyW" ||
+        code === "KeyS" ||
+        code === "KeyA" ||
+        code === "KeyD"
+      );
+    }
+
+    handleKeyDown(event) {
+      if (!this.active || !this.isMovementKey(event.code)) {
+        return false;
+      }
+      event.preventDefault();
+      this.pressedKeys.add(event.code);
+      return true;
+    }
+
+    handleKeyUp(event) {
+      if (!this.isMovementKey(event.code)) {
+        return false;
+      }
+      this.pressedKeys.delete(event.code);
+      return true;
+    }
+
+    getInputVector() {
+      let ix = 0;
+      let iy = 0;
+
+      if (this.pressedKeys.has("ArrowUp") || this.pressedKeys.has("KeyW")) iy -= 1;
+      if (this.pressedKeys.has("ArrowDown") || this.pressedKeys.has("KeyS")) iy += 1;
+      if (this.pressedKeys.has("ArrowLeft") || this.pressedKeys.has("KeyA")) ix -= 1;
+      if (this.pressedKeys.has("ArrowRight") || this.pressedKeys.has("KeyD")) ix += 1;
+
+      if (ix !== 0 && iy !== 0) {
+        const inv = 1 / Math.SQRT2;
+        ix *= inv;
+        iy *= inv;
+      }
+
+      return { ix, iy };
+    }
+
+    /**
+     * Find closest point and route arc-length distance along the sampled sea lane.
+     */
+    projectOntoSeaRoute(x, y) {
+      const { samples, totalLength } = this.mapRenderer.sampledPrimaryRoute;
+      let bestDistSq = Infinity;
+      let closestX = x;
+      let closestY = y;
+      let arcDist = 0;
+
+      for (let i = 0; i < samples.length - 1; i += 1) {
+        const a = samples[i];
+        const b = samples[i + 1];
+        const abx = b.x - a.x;
+        const aby = b.y - a.y;
+        const lenSq = abx * abx + aby * aby;
+        const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - a.x) * abx + (y - a.y) * aby) / lenSq)) : 0;
+
+        const px = a.x + abx * t;
+        const py = a.y + aby * t;
+        const dx = x - px;
+        const dy = y - py;
+        const dSq = dx * dx + dy * dy;
+
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          closestX = px;
+          closestY = py;
+          arcDist = a.dist + (b.dist - a.dist) * t;
+        }
+      }
+
+      return {
+        closestX,
+        closestY,
+        distance: Math.sqrt(bestDistSq),
+        progressRatio: totalLength > 0 ? arcDist / totalLength : 0,
+      };
+    }
+
+    step(dt, reduceMotion = false) {
+      if (this.toastTimer > 0) {
+        this.toastTimer = Math.max(0, this.toastTimer - dt);
+        if (this.toastTimer === 0 && this.elements.toast) {
+          this.elements.toast.classList.add("is-hidden");
+        }
+      }
+
+      if (!this.active) {
+        return;
+      }
+
+      const { ix, iy } = this.getInputVector();
+      const targetVx = ix * this.maxSpeed;
+      const targetVy = iy * this.maxSpeed;
+      const rate = ix !== 0 || iy !== 0 ? this.accel : this.drag;
+      const blend = reduceMotion ? 1 : Math.min(1, rate * dt);
+
+      this.vel.x += (targetVx - this.vel.x) * blend;
+      this.vel.y += (targetVy - this.vel.y) * blend;
+
+      if (Math.abs(this.vel.x) < 0.5 && ix === 0) this.vel.x = 0;
+      if (Math.abs(this.vel.y) < 0.5 && iy === 0) this.vel.y = 0;
+
+      let nextX = this.pos.x + this.vel.x * dt;
+      let nextY = this.pos.y + this.vel.y * dt;
+
+      // Clamp to playable map neatline boundaries
+      nextX = Math.max(this.bounds.minX, Math.min(this.bounds.maxX, nextX));
+      nextY = Math.max(this.bounds.minY, Math.min(this.bounds.maxY, nextY));
+
+      // Keep ship inside the designated sea-route corridor
+      const channelRadius = this.mapRenderer.channelRadius;
+      const proj = this.projectOntoSeaRoute(nextX, nextY);
+      if (proj.distance > channelRadius) {
+        const nx = (nextX - proj.closestX) / proj.distance;
+        const ny = (nextY - proj.closestY) / proj.distance;
+        nextX = proj.closestX + nx * channelRadius;
+        nextY = proj.closestY + ny * channelRadius;
+
+        // Dampen outward normal velocity for smooth edge gliding
+        const vn = this.vel.x * nx + this.vel.y * ny;
+        if (vn > 0) {
+          this.vel.x -= vn * nx;
+          this.vel.y -= vn * ny;
+        }
+      }
+
+      this.pos.x = nextX;
+      this.pos.y = nextY;
+
+      const speed = Math.hypot(this.vel.x, this.vel.y);
+      const speedRatio = Math.min(1, speed / this.maxSpeed);
+
+      if (speed > 6) {
+        const targetHeading = Math.atan2(this.vel.x, -this.vel.y);
+        const diff = ((targetHeading - this.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        this.heading += diff * (reduceMotion ? 1 : Math.min(1, 10 * dt));
+
+        this.wakeTimer += dt;
+        if (this.wakeTimer >= 0.065) {
+          this.wakeTimer = 0;
+          const tailX = this.pos.x - Math.sin(this.heading) * 12;
+          const tailY = this.pos.y + Math.cos(this.heading) * 12;
+          this.mapRenderer.addWakePoint(tailX, tailY);
+        }
+      }
+
+      this.checkCheckpoints();
+      this.syncVisuals(proj.progressRatio, speedRatio);
+    }
+
+    checkCheckpoints() {
+      const total = this.checkpoints.length;
+      this.checkpoints.forEach((cp, idx) => {
+        if (cp.reached) {
+          return;
+        }
+        const dist = Math.hypot(this.pos.x - cp.x, this.pos.y - cp.y);
+        if (dist <= this.checkpointRadius) {
+          cp.reached = true;
+          cp.ripple = 1;
+          const isFinal = idx === total - 1;
+          this.sound.playCheckpoint(isFinal);
+          this.showCheckpointBanner(cp.name, idx + 1, total, isFinal);
+        }
+      });
+    }
+
+    showCheckpointBanner(name, index, total, isFinal) {
+      const { toast, toastEyebrow, toastTitle } = this.elements;
+      if (!toast) return;
+
+      if (toastEyebrow) {
+        toastEyebrow.textContent = isFinal ? "Destination Reached" : "Checkpoint Reached";
+      }
+      if (toastTitle) {
+        toastTitle.textContent = `${name} (${index}/${total})`;
+      }
+
+      toast.classList.remove("is-hidden");
+      this.toastTimer = 2.8;
+    }
+
+    syncVisuals(progressRatio = 0, speedRatio = 0) {
+      this.mapRenderer.setPlayerPosition(this.pos.x, this.pos.y, this.heading, speedRatio);
+      this.compass.setPlayerPosition(this.pos.x, this.pos.y);
+
+      if (this.elements.posValue) {
+        this.elements.posValue.textContent = `${Math.round(this.pos.x)}, ${Math.round(this.pos.y)}`;
+      }
+      this.hud.setProgress(Math.round(progressRatio * 100));
+    }
+
+    getState() {
+      return {
+        pos: { x: Math.round(this.pos.x), y: Math.round(this.pos.y) },
+        vel: { x: Math.round(this.vel.x), y: Math.round(this.vel.y) },
+        checkpointsReached: this.checkpoints.filter((c) => c.reached).length,
+        totalCheckpoints: this.checkpoints.length,
+        checkpoints: this.checkpoints.map((c) => ({ name: c.name, reached: c.reached })),
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -1377,6 +1848,7 @@
       this.mapRenderer = new OceanMapRenderer(this.ctx);
       this.hud = new PlayerHUD(this.elements.container);
       this.compass = new CompassNavigator(this.mapRenderer);
+      this.player = new PlayerController(this.mapRenderer, this.compass, this.hud, this.sound);
 
       this.assets = {
         images: new Map(),
@@ -1392,6 +1864,8 @@
 
       this.handleResize = this.handleResize.bind(this);
       this.handleKeyDown = this.handleKeyDown.bind(this);
+      this.handleKeyUp = this.handleKeyUp.bind(this);
+      this.handleBlur = this.handleBlur.bind(this);
       this.tick = this.tick.bind(this);
     }
 
@@ -1468,6 +1942,8 @@
 
       window.addEventListener("resize", this.handleResize);
       window.addEventListener("keydown", this.handleKeyDown);
+      window.addEventListener("keyup", this.handleKeyUp);
+      window.addEventListener("blur", this.handleBlur);
 
       await this.runLoadingSequence();
 
@@ -1615,6 +2091,7 @@
       this.mapRenderer.showCornerRose = false;
       this.elements.mainMenu.classList.add("is-hidden");
       this.hud.show();
+      this.player.setActive(true);
       this.compass.recalculate();
     }
 
@@ -1622,6 +2099,7 @@
      * Return from the Player HUD view back to the Main Menu.
      */
     returnToMenu() {
+      this.player.setActive(false);
       this.hud.hide();
       this.mapRenderer.showCornerRose = true;
       this.state = GameState.MENU;
@@ -1672,16 +2150,28 @@
     }
 
     handleKeyDown(event) {
-      if (event.key !== "Escape") {
+      if (event.key === "Escape") {
+        if (this.activeModal) {
+          this.sound.playClose();
+          this.closeActiveModal();
+        } else if (this.state === GameState.HUD) {
+          this.sound.playClose();
+          this.returnToMenu();
+        }
         return;
       }
-      if (this.activeModal) {
-        this.sound.playClose();
-        this.closeActiveModal();
-      } else if (this.state === GameState.HUD) {
-        this.sound.playClose();
-        this.returnToMenu();
+
+      if (this.state === GameState.HUD && !this.activeModal) {
+        this.player.handleKeyDown(event);
       }
+    }
+
+    handleKeyUp(event) {
+      this.player.handleKeyUp(event);
+    }
+
+    handleBlur() {
+      this.player.clearKeys();
     }
 
     /**
@@ -1717,6 +2207,7 @@
       this.lastFrameTime = now;
 
       const reduceMotion = this.reduceMotionQuery.matches;
+      this.player.step(dt, reduceMotion);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }
