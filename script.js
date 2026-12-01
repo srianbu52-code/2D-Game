@@ -145,24 +145,42 @@
   }
 
   /**
-   * Procedural ocean chart & vintage navigation renderer for the 2D canvas.
+   * Procedural cartographer-style 2D ocean map renderer for the game backdrop.
+   * Uses dark blue, ocean blue, teal, and antique parchment tones with subtle
+   * animated waves, coastal surf, sea routes, corner compass rose, and destination marker.
    */
   class OceanMapRenderer {
     constructor(ctx) {
       this.ctx = ctx;
       this.width = CONFIG.logicalWidth;
       this.height = CONFIG.logicalHeight;
-      this.particles = this.createParticles(36);
-      this.islands = this.createIslandPolygons();
-      this.routePoints = [
-        { x: 118, y: 540 },
-        { x: 265, y: 465 },
-        { x: 430, y: 515 },
-        { x: 640, y: 360 },
-        { x: 860, y: 265 },
-        { x: 1030, y: 315 },
-        { x: 1165, y: 190 },
+
+      this.particles = this.createParticles(44);
+      this.islands = this.createIslands();
+      this.currents = this.createOceanCurrents();
+
+      // Primary navigation route from Port Calder (west) to Bellows Haven (east)
+      this.primaryRoute = [
+        { x: 186, y: 318, name: "Port Calder" },
+        { x: 295, y: 410 },
+        { x: 430, y: 505 },
+        { x: 640, y: 575 },
+        { x: 855, y: 485 },
+        { x: 965, y: 345 },
+        { x: 1096, y: 224, name: "Bellows Haven" },
       ];
+
+      // Secondary northern survey route
+      this.secondaryRoute = [
+        { x: 185, y: 170 },
+        { x: 410, y: 112 },
+        { x: 645, y: 92 },
+        { x: 880, y: 118 },
+        { x: 1045, y: 175 },
+      ];
+
+      this.compassCenter = { x: 158, y: 558, radius: 82 };
+      this.destination = { x: 1096, y: 224, label: "DESTINATION" };
     }
 
     createParticles(count) {
@@ -171,41 +189,88 @@
         items.push({
           x: Math.random() * this.width,
           y: Math.random() * this.height,
-          radius: 0.9 + Math.random() * 1.8,
-          speedX: 6 + Math.random() * 14,
-          speedY: -2 + Math.random() * 4,
-          alpha: 0.14 + Math.random() * 0.34,
-          warm: i % 4 === 0,
+          radius: 0.9 + Math.random() * 1.7,
+          speedX: 5 + Math.random() * 12,
+          speedY: -1.8 + Math.random() * 3.6,
+          alpha: 0.12 + Math.random() * 0.3,
+          tone: i % 3 === 0 ? "parchment" : "teal",
         });
       }
       return items;
     }
 
-    createIslandPolygons() {
+    createOceanCurrents() {
       return [
-        // Northwest Archipelago
-        [
-          [75, 115], [140, 92], [215, 108], [248, 152],
-          [205, 198], [146, 206], [88, 178],
-        ],
-        [
-          [265, 170], [308, 158], [326, 188], [295, 212], [262, 195],
-        ],
-        // Southwest Reef Coast
-        [
-          [60, 560], [135, 525], [210, 565], [245, 635],
-          [175, 678], [85, 665], [45, 615],
-        ],
-        // Eastern Crescent Atoll
-        [
-          [1010, 125], [1095, 96], [1185, 122], [1222, 185],
-          [1175, 240], [1100, 218], [1040, 176],
-        ],
-        // Southeast Shoals
-        [
-          [945, 520], [1035, 495], [1115, 535], [1148, 602],
-          [1065, 646], [965, 622], [925, 570],
-        ],
+        { x: 250, y: 245, len: 140, amp: 12, speed: 0.9, phase: 0.2 },
+        { x: 340, y: 605, len: 170, amp: 10, speed: 0.75, phase: 1.4 },
+        { x: 895, y: 395, len: 150, amp: 11, speed: 0.85, phase: 2.3 },
+        { x: 760, y: 155, len: 130, amp: 9, speed: 0.7, phase: 3.1 },
+        { x: 515, y: 642, len: 165, amp: 8, speed: 0.8, phase: 4.0 },
+      ];
+    }
+
+    createIslands() {
+      return [
+        {
+          name: "Mariner's Reach",
+          labelPos: { x: 154, y: 146 },
+          hasHills: true,
+          points: [
+            [72, 118], [116, 86], [176, 82], [228, 108],
+            [244, 152], [212, 188], [156, 202], [102, 192], [68, 156],
+          ],
+        },
+        {
+          name: "Mist Cay",
+          labelPos: null,
+          hasHills: false,
+          points: [
+            [264, 158], [302, 146], [326, 174], [304, 202], [268, 192],
+          ],
+        },
+        {
+          name: "Port Calder",
+          labelPos: { x: 160, y: 356 },
+          hasHills: true,
+          points: [
+            [74, 282], [134, 254], [202, 268], [234, 312],
+            [212, 356], [150, 372], [90, 352], [62, 318],
+          ],
+        },
+        {
+          name: "Bellows Haven",
+          labelPos: { x: 1114, y: 170 },
+          hasHills: true,
+          points: [
+            [1018, 156], [1072, 112], [1148, 108], [1206, 146],
+            [1222, 206], [1188, 258], [1124, 272], [1054, 248], [1014, 204],
+          ],
+        },
+        {
+          name: "Siren's Tooth",
+          labelPos: null,
+          hasHills: false,
+          points: [
+            [952, 266], [984, 254], [1006, 278], [986, 304], [954, 294],
+          ],
+        },
+        {
+          name: "Coral Shoals",
+          labelPos: { x: 1072, y: 586 },
+          hasHills: true,
+          points: [
+            [974, 514], [1048, 488], [1128, 504], [1174, 554],
+            [1160, 614], [1092, 646], [1006, 636], [958, 588], [956, 544],
+          ],
+        },
+        {
+          name: "Gale Rock",
+          labelPos: null,
+          hasHills: false,
+          points: [
+            [382, 578], [418, 566], [442, 592], [420, 620], [384, 608],
+          ],
+        },
       ];
     }
 
@@ -236,63 +301,109 @@
 
       this.drawOceanBase();
       this.drawCartographyGrid();
-      this.drawRhumbLines(240, 210);
-      this.drawRhumbLines(1020, 490);
+      this.drawRhumbLines(this.compassCenter.x, this.compassCenter.y);
+      this.drawRhumbLines(960, 185);
       this.drawAnimatedWaves(t);
-      this.drawIslands();
-      this.drawVoyageRoute(t);
-      this.drawWatermarkCompass(t);
+      this.drawOceanCurrents(t);
+      this.drawIslands(t);
+      this.drawNavigationRoute(this.secondaryRoute, t, true);
+      this.drawNavigationRoute(this.primaryRoute, t, false);
+      this.drawOriginPortMarker();
+      this.drawDestinationMarker(t);
+      this.drawCornerCompassRose(t);
+      this.drawScaleBar();
+      this.drawChartNeatline();
       this.drawParticles();
     }
 
     drawOceanBase() {
       const ctx = this.ctx;
-      const radial = ctx.createRadialGradient(
-        this.width * 0.5,
-        this.height * 0.45,
-        80,
+
+      // Deep ocean navy to ocean-blue gradient
+      const oceanGrad = ctx.createRadialGradient(
+        this.width * 0.52,
+        this.height * 0.44,
+        70,
         this.width * 0.5,
         this.height * 0.5,
-        this.width * 0.72
+        this.width * 0.74
       );
-      radial.addColorStop(0, "#123861");
-      radial.addColorStop(0.5, "#09213c");
-      radial.addColorStop(1, "#040f1d");
+      oceanGrad.addColorStop(0, "#14496d");
+      oceanGrad.addColorStop(0.42, "#0c3052");
+      oceanGrad.addColorStop(0.78, "#071d36");
+      oceanGrad.addColorStop(1, "#04101e");
 
-      ctx.fillStyle = radial;
+      ctx.fillStyle = oceanGrad;
       ctx.fillRect(0, 0, this.width, this.height);
+
+      // Subtle teal sea-shelf glows near eastern & western archipelagos
+      const tealWest = ctx.createRadialGradient(170, 260, 20, 170, 260, 240);
+      tealWest.addColorStop(0, "rgba(36, 139, 148, 0.2)");
+      tealWest.addColorStop(1, "rgba(36, 139, 148, 0)");
+      ctx.fillStyle = tealWest;
+      ctx.fillRect(0, 0, 440, 520);
+
+      const tealEast = ctx.createRadialGradient(1100, 220, 20, 1100, 220, 260);
+      tealEast.addColorStop(0, "rgba(45, 160, 164, 0.22)");
+      tealEast.addColorStop(1, "rgba(45, 160, 164, 0)");
+      ctx.fillStyle = tealEast;
+      ctx.fillRect(820, 0, 460, 520);
     }
 
     drawCartographyGrid() {
       const ctx = this.ctx;
       ctx.save();
-      ctx.strokeStyle = "rgba(99, 197, 218, 0.08)";
+      ctx.strokeStyle = "rgba(218, 198, 158, 0.08)";
       ctx.lineWidth = 1;
 
-      const step = 80;
-      for (let x = step; x < this.width; x += step) {
+      const latStep = 120;
+      const lonStep = 160;
+
+      for (let x = lonStep; x < this.width; x += lonStep) {
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, this.height);
+        ctx.moveTo(x, 28);
+        ctx.lineTo(x, this.height - 28);
         ctx.stroke();
       }
-      for (let y = step; y < this.height; y += step) {
+      for (let y = latStep; y < this.height; y += latStep) {
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(this.width, y);
+        ctx.moveTo(28, y);
+        ctx.lineTo(this.width - 28, y);
         ctx.stroke();
       }
+
+      // Subtle antique parchment coordinate ticks
+      ctx.fillStyle = "rgba(230, 213, 178, 0.34)";
+      ctx.font = '600 10px Georgia, "Palatino Linotype", serif';
+      ctx.textAlign = "center";
+      const lonLabels = ["50°W", "40°W", "30°W", "20°W", "10°W", "0°", "10°E"];
+      for (let i = 0; i < lonLabels.length; i += 1) {
+        const x = lonStep * (i + 1);
+        if (x < this.width - 60) {
+          ctx.fillText(lonLabels[i], x, 46);
+        }
+      }
+
+      ctx.textAlign = "left";
+      const latLabels = ["35°N", "25°N", "15°N", "5°N", "5°S"];
+      for (let j = 0; j < latLabels.length; j += 1) {
+        const y = latStep * (j + 1);
+        if (y < this.height - 60) {
+          ctx.fillText(latLabels[j], 38, y - 5);
+        }
+      }
+
       ctx.restore();
     }
 
     drawRhumbLines(originX, originY) {
       const ctx = this.ctx;
       ctx.save();
-      ctx.strokeStyle = "rgba(212, 169, 98, 0.08)";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(212, 169, 98, 0.09)";
+      ctx.lineWidth = 0.9;
 
       const rays = 16;
-      const radius = 1400;
+      const radius = 1500;
       for (let i = 0; i < rays; i += 1) {
         const angle = (i / rays) * Math.PI * 2;
         ctx.beginPath();
@@ -300,27 +411,28 @@
         ctx.lineTo(originX + Math.cos(angle) * radius, originY + Math.sin(angle) * radius);
         ctx.stroke();
       }
-
-      ctx.beginPath();
-      ctx.arc(originX, originY, 32, 0, Math.PI * 2);
-      ctx.stroke();
       ctx.restore();
     }
 
     drawAnimatedWaves(t) {
       const ctx = this.ctx;
       ctx.save();
-      ctx.strokeStyle = "rgba(116, 206, 228, 0.09)";
-      ctx.lineWidth = 1.4;
 
-      const rows = 7;
+      const rows = 8;
       for (let r = 0; r < rows; r += 1) {
-        const baseY = 95 + r * 92;
-        const phase = r * 0.9 + t * 0.65;
+        const baseY = 72 + r * 84;
+        const phase = r * 0.85 + t * 0.72;
+        ctx.strokeStyle =
+          r % 2 === 0 ? "rgba(86, 194, 196, 0.11)" : "rgba(130, 206, 224, 0.07)";
+        ctx.lineWidth = 1.4;
+
         ctx.beginPath();
-        for (let x = 0; x <= this.width; x += 24) {
-          const y = baseY + Math.sin(x * 0.0085 + phase) * 8 + Math.cos(x * 0.004 - t * 0.4) * 4;
-          if (x === 0) {
+        for (let x = 24; x <= this.width - 24; x += 22) {
+          const y =
+            baseY +
+            Math.sin(x * 0.009 + phase) * 7 +
+            Math.cos(x * 0.0045 - t * 0.45) * 4;
+          if (x === 24) {
             ctx.moveTo(x, y);
           } else {
             ctx.lineTo(x, y);
@@ -328,102 +440,455 @@
         }
         ctx.stroke();
       }
+
+      // Stylized cartographer wave-crest curls scattered on open water
+      const crests = [
+        [330, 280], [450, 190], [875, 165], [910, 465], [510, 625], [780, 605],
+      ];
+      ctx.strokeStyle = "rgba(116, 210, 214, 0.16)";
+      ctx.lineWidth = 1.3;
+      crests.forEach(([cx, cy], idx) => {
+        const driftX = Math.sin(t * 0.6 + idx) * 6;
+        const bobY = Math.cos(t * 0.9 + idx) * 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 18 + driftX, cy + bobY);
+        ctx.quadraticCurveTo(cx - 8 + driftX, cy - 6 + bobY, cx + driftX, cy + bobY);
+        ctx.quadraticCurveTo(cx + 8 + driftX, cy - 6 + bobY, cx + 18 + driftX, cy + bobY);
+        ctx.stroke();
+      });
+
       ctx.restore();
     }
 
-    drawIslands() {
+    drawOceanCurrents(t) {
       const ctx = this.ctx;
       ctx.save();
+      ctx.strokeStyle = "rgba(86, 194, 196, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([16, 14]);
+      ctx.lineDashOffset = -t * 22;
 
-      for (const poly of this.islands) {
-        // Outer bathymetric shelf halo
+      for (const c of this.currents) {
         ctx.beginPath();
-        poly.forEach(([x, y], idx) => {
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.closePath();
-
-        ctx.lineWidth = 14;
-        ctx.strokeStyle = "rgba(99, 197, 218, 0.06)";
-        ctx.stroke();
-
-        // Landmass silhouette
-        ctx.fillStyle = "rgba(18, 45, 72, 0.86)";
-        ctx.fill();
-
-        // Vintage ink shoreline
-        ctx.lineWidth = 1.8;
-        ctx.strokeStyle = "rgba(212, 169, 98, 0.34)";
+        ctx.moveTo(c.x, c.y);
+        ctx.bezierCurveTo(
+          c.x + c.len * 0.35,
+          c.y - c.amp,
+          c.x + c.len * 0.65,
+          c.y + c.amp,
+          c.x + c.len,
+          c.y - 4
+        );
         ctx.stroke();
       }
 
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
-    drawVoyageRoute(t) {
+    /**
+     * Build a smooth closed path through polygon points using midpoint quadratic curves.
+     */
+    traceSmoothIslandPath(points) {
       const ctx = this.ctx;
-      const pts = this.routePoints;
+      const count = points.length;
+      if (count < 3) return;
+
+      const startMidX = (points[count - 1][0] + points[0][0]) * 0.5;
+      const startMidY = (points[count - 1][1] + points[0][1]) * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(startMidX, startMidY);
+
+      for (let i = 0; i < count; i += 1) {
+        const curr = points[i];
+        const next = points[(i + 1) % count];
+        const midX = (curr[0] + next[0]) * 0.5;
+        const midY = (curr[1] + next[1]) * 0.5;
+        ctx.quadraticCurveTo(curr[0], curr[1], midX, midY);
+      }
+      ctx.closePath();
+    }
+
+    drawIslands(t) {
+      const ctx = this.ctx;
       ctx.save();
 
-      ctx.setLineDash([8, 8]);
-      ctx.lineDashOffset = -t * 16;
-      ctx.strokeStyle = "rgba(240, 207, 139, 0.32)";
-      ctx.lineWidth = 1.8;
+      this.islands.forEach((island, idx) => {
+        const pts = island.points;
+        const pulse = Math.sin(t * 1.45 + idx * 1.1);
+
+        // Outer teal bathymetric shelf
+        this.traceSmoothIslandPath(pts);
+        ctx.lineWidth = 22 + pulse * 2.5;
+        ctx.strokeStyle = "rgba(38, 145, 152, 0.14)";
+        ctx.stroke();
+
+        // Inner surf ripple ring
+        this.traceSmoothIslandPath(pts);
+        ctx.lineWidth = 9 + pulse * 2;
+        ctx.strokeStyle = `rgba(99, 197, 218, ${0.18 + pulse * 0.05})`;
+        ctx.stroke();
+
+        // Antique parchment landmass fill
+        this.traceSmoothIslandPath(pts);
+        const xs = pts.map(([x]) => x);
+        const ys = pts.map(([, y]) => y);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+
+        const landGrad = ctx.createLinearGradient(minX, minY, maxX, maxY);
+        landGrad.addColorStop(0, "rgba(222, 200, 158, 0.44)");
+        landGrad.addColorStop(0.55, "rgba(180, 152, 108, 0.38)");
+        landGrad.addColorStop(1, "rgba(128, 104, 68, 0.42)");
+        ctx.fillStyle = landGrad;
+        ctx.fill();
+
+        // Crisp dark-ink & antique-parchment coastline edge
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(234, 215, 180, 0.68)";
+        ctx.stroke();
+
+        // Inner topographic elevation lines & cartography hill marks
+        if (island.hasHills) {
+          const cx = (minX + maxX) * 0.5;
+          const cy = (minY + maxY) * 0.5;
+          ctx.save();
+          ctx.strokeStyle = "rgba(234, 215, 180, 0.28)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, (maxX - minX) * 0.24, (maxY - minY) * 0.2, -0.2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Small stylized ridge peaks
+          ctx.beginPath();
+          ctx.moveTo(cx - 14, cy + 4);
+          ctx.lineTo(cx - 5, cy - 8);
+          ctx.lineTo(cx + 3, cy + 4);
+          ctx.moveTo(cx + 1, cy + 5);
+          ctx.lineTo(cx + 10, cy - 5);
+          ctx.lineTo(cx + 18, cy + 5);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Island sea-chart label
+        if (island.labelPos) {
+          ctx.save();
+          ctx.fillStyle = "rgba(238, 224, 194, 0.72)";
+          ctx.font = 'italic 12px Georgia, "Palatino Linotype", serif';
+          ctx.textAlign = "center";
+          ctx.fillText(island.name, island.labelPos.x, island.labelPos.y);
+          ctx.restore();
+        }
+      });
+
+      ctx.restore();
+    }
+
+    drawNavigationRoute(points, t, isSecondary) {
+      const ctx = this.ctx;
+      ctx.save();
+
+      ctx.setLineDash(isSecondary ? [4, 7] : [10, 7]);
+      ctx.lineDashOffset = isSecondary ? -t * 10 : -t * 20;
+      ctx.strokeStyle = isSecondary
+        ? "rgba(99, 197, 218, 0.34)"
+        : "rgba(234, 215, 180, 0.62)";
+      ctx.lineWidth = isSecondary ? 1.4 : 2.1;
 
       ctx.beginPath();
-      pts.forEach((pt, idx) => {
+      points.forEach((pt, idx) => {
         if (idx === 0) {
           ctx.moveTo(pt.x, pt.y);
         } else {
-          const prev = pts[idx - 1];
-          const midX = (prev.x + pt.x) / 2;
-          const midY = (prev.y + pt.y) / 2 - 18;
+          const prev = points[idx - 1];
+          const midX = (prev.x + pt.x) * 0.5;
+          const midY = (prev.y + pt.y) * 0.5 + (isSecondary ? -16 : 22);
           ctx.quadraticCurveTo(midX, midY, pt.x, pt.y);
         }
       });
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Waypoint markers
-      pts.forEach((pt, idx) => {
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, idx === 0 || idx === pts.length - 1 ? 5 : 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = idx === pts.length - 1 ? "rgba(227, 123, 66, 0.72)" : "rgba(212, 169, 98, 0.55)";
-        ctx.fill();
-      });
+      if (!isSecondary) {
+        points.forEach((pt, idx) => {
+          if (idx === 0 || idx === points.length - 1) return;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 3.6, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(234, 215, 180, 0.78)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(10, 32, 56, 0.9)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        });
+      }
 
       ctx.restore();
     }
 
-    drawWatermarkCompass(t) {
+    drawOriginPortMarker() {
+      const origin = this.primaryRoute[0];
       const ctx = this.ctx;
-      const cx = this.width * 0.5;
-      const cy = this.height * 0.5;
+      ctx.save();
+      ctx.translate(origin.x, origin.y);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(13, 44, 74, 0.92)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(234, 215, 180, 0.88)";
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = "#56c2c4";
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    drawDestinationMarker(t) {
+      const { x, y, label } = this.destination;
+      const ctx = this.ctx;
+      const pulse = (t * 0.55) % 1;
 
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(t * 0.03);
+      ctx.translate(x, y);
 
-      ctx.strokeStyle = "rgba(212, 169, 98, 0.1)";
-      ctx.lineWidth = 1.5;
+      // Expanding beacon ripple
       ctx.beginPath();
-      ctx.arc(0, 0, 270, 0, Math.PI * 2);
+      ctx.arc(0, 0, 12 + pulse * 26, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(86, 194, 196, ${(1 - pulse) * 0.55})`;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
+      // Warm parchment halo
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+      glow.addColorStop(0, "rgba(240, 207, 139, 0.48)");
+      glow.addColorStop(1, "rgba(240, 207, 139, 0)");
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, 250, 0, Math.PI * 2);
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cartographer's X-marks-the-spot + ring
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(10, 30, 52, 0.85)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#f0cf8b";
       ctx.stroke();
 
-      for (let i = 0; i < 36; i += 1) {
-        const angle = (i / 36) * Math.PI * 2;
-        const inner = i % 3 === 0 ? 236 : 244;
+      ctx.strokeStyle = "#e37b42";
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-6, -6);
+      ctx.lineTo(6, 6);
+      ctx.moveTo(6, -6);
+      ctx.lineTo(-6, 6);
+      ctx.stroke();
+
+      // Antique parchment destination tag
+      const tagW = 96;
+      const tagH = 20;
+      const tagX = -tagW / 2;
+      const tagY = 20;
+      const tagR = 4;
+      ctx.fillStyle = "rgba(18, 43, 70, 0.9)";
+      ctx.strokeStyle = "rgba(234, 215, 180, 0.72)";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(tagX, tagY, tagW, tagH, tagR);
+      } else {
+        ctx.moveTo(tagX + tagR, tagY);
+        ctx.lineTo(tagX + tagW - tagR, tagY);
+        ctx.quadraticCurveTo(tagX + tagW, tagY, tagX + tagW, tagY + tagR);
+        ctx.lineTo(tagX + tagW, tagY + tagH - tagR);
+        ctx.quadraticCurveTo(tagX + tagW, tagY + tagH, tagX + tagW - tagR, tagY + tagH);
+        ctx.lineTo(tagX + tagR, tagY + tagH);
+        ctx.quadraticCurveTo(tagX, tagY + tagH, tagX, tagY + tagH - tagR);
+        ctx.lineTo(tagX, tagY + tagR);
+        ctx.quadraticCurveTo(tagX, tagY, tagX + tagR, tagY);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f2e4c6";
+      ctx.font = '700 9.5px Georgia, "Palatino Linotype", serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, 0, tagY + tagH * 0.5 + 0.5);
+
+      ctx.restore();
+    }
+
+    drawCornerCompassRose(t) {
+      const { x, y, radius } = this.compassCenter;
+      const ctx = this.ctx;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Soft dark backdrop disc so compass stays crisp over map lines
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 8, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(5, 18, 34, 0.78)";
+      ctx.fill();
+
+      // Outer antique parchment & brass rings
+      ctx.strokeStyle = "rgba(234, 215, 180, 0.78)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(212, 169, 98, 0.48)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 72-step degree tick ring
+      for (let i = 0; i < 72; i += 1) {
+        const angle = (i / 72) * Math.PI * 2;
+        const isMajor = i % 9 === 0;
+        const innerR = isMajor ? radius - 11 : i % 3 === 0 ? radius - 7 : radius - 4;
+        ctx.strokeStyle = isMajor ? "rgba(240, 207, 139, 0.85)" : "rgba(212, 169, 98, 0.42)";
+        ctx.lineWidth = isMajor ? 1.6 : 0.9;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
-        ctx.lineTo(Math.cos(angle) * 252, Math.sin(angle) * 252);
+        ctx.moveTo(Math.cos(angle) * innerR, Math.sin(angle) * innerR);
+        ctx.lineTo(Math.cos(angle) * (radius - 1), Math.sin(angle) * (radius - 1));
         ctx.stroke();
       }
 
+      // Secondary intercardinal star (NE, SE, SW, NW)
+      const interLen = radius * 0.56;
+      const interBase = 11;
+      for (let k = 0; k < 4; k += 1) {
+        ctx.save();
+        ctx.rotate((k * Math.PI) / 2 + Math.PI / 4);
+        ctx.beginPath();
+        ctx.moveTo(0, -interLen);
+        ctx.lineTo(interBase, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(212, 169, 98, 0.68)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -interLen);
+        ctx.lineTo(-interBase, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(18, 52, 84, 0.9)";
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Primary cardinal star (N, E, S, W)
+      const cardLen = radius * 0.78;
+      const cardBase = 14;
+      for (let k = 0; k < 4; k += 1) {
+        ctx.save();
+        ctx.rotate((k * Math.PI) / 2);
+
+        ctx.beginPath();
+        ctx.moveTo(0, -cardLen);
+        ctx.lineTo(cardBase, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = k === 0 ? "#e37b42" : "#ead7b4";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -cardLen);
+        ctx.lineTo(-cardBase, 0);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = k === 0 ? "#9c4b22" : "#8b7248";
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Gently oscillating magnetic pointer overlay
+      ctx.save();
+      ctx.rotate(Math.sin(t * 0.9) * 0.06);
+      ctx.strokeStyle = "rgba(245, 232, 200, 0.75)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -radius * 0.62);
+      ctx.lineTo(0, radius * 0.45);
+      ctx.stroke();
+      ctx.restore();
+
+      // Center brass cap
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#f0cf8b";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#08192e";
+      ctx.stroke();
+
+      // Cardinal letters
+      ctx.fillStyle = "#f2e4c6";
+      ctx.font = '700 12px Georgia, "Palatino Linotype", serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const labelOffset = radius + 17;
+      ctx.fillText("N", 0, -labelOffset);
+      ctx.fillText("S", 0, labelOffset);
+      ctx.fillText("E", labelOffset, 0);
+      ctx.fillText("W", -labelOffset, 0);
+
+      ctx.restore();
+    }
+
+    drawScaleBar() {
+      const ctx = this.ctx;
+      const x = 1015;
+      const y = 668;
+      const w = 150;
+      const h = 6;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(234, 215, 180, 0.72)";
+      ctx.font = '600 9.5px Georgia, "Palatino Linotype", serif';
+      ctx.textAlign = "center";
+      ctx.fillText("0          50         100 LEAGUES", x + w * 0.5, y - 6);
+
+      const segments = 4;
+      const segW = w / segments;
+      for (let i = 0; i < segments; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? "rgba(234, 215, 180, 0.78)" : "rgba(16, 52, 84, 0.85)";
+        ctx.fillRect(x + i * segW, y, segW, h);
+      }
+      ctx.strokeStyle = "rgba(234, 215, 180, 0.78)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
+
+    drawChartNeatline() {
+      const ctx = this.ctx;
+      const margin = 24;
+      const w = this.width - margin * 2;
+      const h = this.height - margin * 2;
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(234, 215, 180, 0.24)";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(margin, margin, w, h);
+
+      ctx.strokeStyle = "rgba(86, 194, 196, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(margin + 5, margin + 5, w - 10, h - 10);
       ctx.restore();
     }
 
@@ -433,9 +898,10 @@
       for (const p of this.particles) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = p.warm
-          ? `rgba(240, 207, 139, ${p.alpha})`
-          : `rgba(128, 214, 232, ${p.alpha})`;
+        ctx.fillStyle =
+          p.tone === "parchment"
+            ? `rgba(234, 215, 180, ${p.alpha})`
+            : `rgba(86, 194, 196, ${p.alpha})`;
         ctx.fill();
       }
       ctx.restore();
