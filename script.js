@@ -181,7 +181,25 @@
       ];
 
       this.compassCenter = { x: 158, y: 558, radius: 82 };
+      this.playerPos = { x: 186, y: 318 };
       this.destination = { x: 1096, y: 224, label: "DESTINATION" };
+      this.showCornerRose = true;
+      this.sightlinePulse = 0;
+    }
+
+    setPlayerPosition(x, y) {
+      this.playerPos.x = x;
+      this.playerPos.y = y;
+    }
+
+    setDestination(x, y, label = "DESTINATION") {
+      this.destination.x = x;
+      this.destination.y = y;
+      this.destination.label = label;
+    }
+
+    triggerSightlinePulse() {
+      this.sightlinePulse = 1;
     }
 
     createParticles(count) {
@@ -276,6 +294,10 @@
     }
 
     update(dt) {
+      if (this.sightlinePulse > 0) {
+        this.sightlinePulse = Math.max(0, this.sightlinePulse - dt * 0.45);
+      }
+
       for (const p of this.particles) {
         p.x += p.speedX * dt;
         p.y += p.speedY * dt;
@@ -309,12 +331,72 @@
       this.drawIslands(t);
       this.drawNavigationRoute(this.secondaryRoute, t, true);
       this.drawNavigationRoute(this.primaryRoute, t, false);
+      this.drawBearingSightline(t);
       this.drawOriginPortMarker();
+      this.drawPlayerMarker(t);
       this.drawDestinationMarker(t);
-      this.drawCornerCompassRose(t);
+      if (this.showCornerRose) {
+        this.drawCornerCompassRose(t);
+      }
       this.drawScaleBar();
       this.drawChartNeatline();
       this.drawParticles();
+    }
+
+    drawBearingSightline(t) {
+      const ctx = this.ctx;
+      const baseAlpha = this.showCornerRose ? 0 : 0.22;
+      const alpha = Math.min(0.85, baseAlpha + this.sightlinePulse * 0.6);
+      if (alpha <= 0.01) {
+        return;
+      }
+
+      ctx.save();
+      ctx.setLineDash([6, 8]);
+      ctx.lineDashOffset = -t * 28;
+      ctx.strokeStyle = `rgba(86, 194, 196, ${alpha})`;
+      ctx.lineWidth = 1.6 + this.sightlinePulse * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(this.playerPos.x, this.playerPos.y);
+      ctx.lineTo(this.destination.x, this.destination.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawPlayerMarker(t) {
+      if (this.showCornerRose) {
+        return;
+      }
+      const { x, y } = this.playerPos;
+      const ctx = this.ctx;
+      const angle = Math.atan2(this.destination.x - x, -(this.destination.y - y));
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Subtle vessel ping aura
+      const ringScale = 10 + Math.sin(t * 2.2) * 2 + this.sightlinePulse * 14;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringScale, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(240, 207, 139, ${0.35 + this.sightlinePulse * 0.4})`;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Oriented vessel triangle marker pointing along destination azimuth
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(7, 8);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-7, 8);
+      ctx.closePath();
+      ctx.fillStyle = "#f0cf8b";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#061628";
+      ctx.stroke();
+
+      ctx.restore();
     }
 
     drawOceanBase() {
@@ -1111,6 +1193,178 @@
   }
 
   /**
+   * Interactive Compass Navigation System.
+   * Computes azimuth (0-359 deg) from player position to destination coordinates
+   * and drives smooth spring-damped needle rotation + destination direction indicators.
+   */
+  class CompassNavigator {
+    constructor(mapRenderer) {
+      this.mapRenderer = mapRenderer;
+      this.elements = {
+        dialBtn: document.getElementById("compass-dial-btn"),
+        ticksGroup: document.getElementById("compass-ticks"),
+        needle: document.getElementById("compass-azimuth-needle"),
+        destBug: document.getElementById("compass-dest-bug"),
+        degreeValue: document.getElementById("compass-degree-value"),
+        cardinalValue: document.getElementById("compass-cardinal-value"),
+        destIndicator: document.getElementById("compass-dest-indicator"),
+      };
+
+      this.playerPos = { x: 186, y: 318 };
+      this.destination = { x: 1096, y: 224, name: "Bellows Haven" };
+
+      this.targetAngle = this.computeAzimuth(this.playerPos, this.destination);
+      this.currentAngle = this.targetAngle;
+      this.angularVelocity = 0;
+      this.pingTimer = 0;
+
+      this.buildDialTicks();
+      this.syncReadouts();
+    }
+
+    buildDialTicks() {
+      const group = this.elements.ticksGroup;
+      if (!group || group.childElementCount > 0) {
+        return;
+      }
+
+      const svgNs = "http://www.w3.org/2000/svg";
+      const cx = 110;
+      const cy = 110;
+
+      for (let i = 0; i < 72; i += 1) {
+        const angleRad = ((i * 5) - 90) * (Math.PI / 180);
+        const isCardinal = i % 18 === 0;
+        const isMajor = i % 6 === 0;
+        const outerR = 99;
+        const innerR = isCardinal ? 87 : isMajor ? 90 : 94;
+
+        const line = document.createElementNS(svgNs, "line");
+        line.setAttribute("x1", (cx + Math.cos(angleRad) * innerR).toFixed(2));
+        line.setAttribute("y1", (cy + Math.sin(angleRad) * innerR).toFixed(2));
+        line.setAttribute("x2", (cx + Math.cos(angleRad) * outerR).toFixed(2));
+        line.setAttribute("y2", (cy + Math.sin(angleRad) * outerR).toFixed(2));
+        line.setAttribute(
+          "stroke",
+          isCardinal ? "#f0cf8b" : isMajor ? "rgba(234, 215, 180, 0.72)" : "rgba(212, 169, 98, 0.35)"
+        );
+        line.setAttribute("stroke-width", isCardinal ? "2" : isMajor ? "1.3" : "0.85");
+        group.appendChild(line);
+      }
+    }
+
+    computeAzimuth(from, to) {
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      if (dx === 0 && dy === 0) {
+        return 0;
+      }
+      const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+      return ((deg % 360) + 360) % 360;
+    }
+
+    normalizeDegrees(deg) {
+      return ((deg % 360) + 360) % 360;
+    }
+
+    formatCompassCardinal(deg) {
+      const sectors = [
+        "N", "NNE", "NE", "ENE",
+        "E", "ESE", "SE", "SSE",
+        "S", "SSW", "SW", "WSW",
+        "W", "WNW", "NW", "NNW",
+      ];
+      const index = Math.round(this.normalizeDegrees(deg) / 22.5) % 16;
+      return sectors[index];
+    }
+
+    setPlayerPosition(x, y) {
+      this.playerPos.x = Number(x) || 0;
+      this.playerPos.y = Number(y) || 0;
+      this.mapRenderer.setPlayerPosition(this.playerPos.x, this.playerPos.y);
+      this.recalculate();
+    }
+
+    setDestination(x, y, name = this.destination.name) {
+      this.destination.x = Number(x) || 0;
+      this.destination.y = Number(y) || 0;
+      this.destination.name = name;
+      this.mapRenderer.setDestination(this.destination.x, this.destination.y, "DESTINATION");
+      this.recalculate();
+    }
+
+    recalculate() {
+      this.targetAngle = this.computeAzimuth(this.playerPos, this.destination);
+      this.syncReadouts();
+    }
+
+    ping() {
+      this.angularVelocity += 165;
+      this.pingTimer = 1.1;
+      if (this.elements.dialBtn) {
+        this.elements.dialBtn.classList.add("is-pinging");
+      }
+      this.mapRenderer.triggerSightlinePulse();
+    }
+
+    step(dt, reduceMotion = false) {
+      if (this.pingTimer > 0) {
+        this.pingTimer = Math.max(0, this.pingTimer - dt);
+        if (this.pingTimer === 0 && this.elements.dialBtn) {
+          this.elements.dialBtn.classList.remove("is-pinging");
+        }
+      }
+
+      if (reduceMotion) {
+        this.currentAngle = this.targetAngle;
+        this.angularVelocity = 0;
+        this.syncReadouts();
+        return;
+      }
+
+      const delta = ((this.targetAngle - this.currentAngle + 540) % 360) - 180;
+      const stiffness = 42;
+      const damping = 8.5;
+
+      this.angularVelocity += (delta * stiffness - this.angularVelocity * damping) * dt;
+      this.currentAngle = this.normalizeDegrees(this.currentAngle + this.angularVelocity * dt);
+      this.syncReadouts();
+    }
+
+    syncReadouts() {
+      const { needle, destBug, degreeValue, cardinalValue, destIndicator } = this.elements;
+      const displayDeg = Math.round(this.currentAngle) % 360;
+      const targetDeg = Math.round(this.targetAngle) % 360;
+
+      if (needle) {
+        needle.setAttribute("transform", `rotate(${this.currentAngle.toFixed(2)} 110 110)`);
+      }
+      if (destBug) {
+        destBug.setAttribute("transform", `rotate(${this.targetAngle.toFixed(2)} 110 110)`);
+      }
+      if (degreeValue) {
+        degreeValue.textContent = `${String(displayDeg).padStart(3, "0")}°`;
+      }
+      if (cardinalValue) {
+        cardinalValue.textContent = this.formatCompassCardinal(displayDeg);
+      }
+      if (destIndicator) {
+        destIndicator.textContent = `Dest ${String(targetDeg).padStart(3, "0")}° · ${this.destination.name}`;
+      }
+    }
+
+    getState() {
+      return {
+        playerPos: { ...this.playerPos },
+        destination: { ...this.destination },
+        targetDegrees: Math.round(this.targetAngle) % 360,
+        currentDegrees: Math.round(this.currentAngle) % 360,
+        cardinal: this.formatCompassCardinal(this.currentAngle),
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -1122,6 +1376,7 @@
       this.sound = new SoundManager();
       this.mapRenderer = new OceanMapRenderer(this.ctx);
       this.hud = new PlayerHUD(this.elements.container);
+      this.compass = new CompassNavigator(this.mapRenderer);
 
       this.assets = {
         images: new Map(),
@@ -1293,6 +1548,14 @@
         });
       }
 
+      const compassDialBtn = this.compass.elements.dialBtn;
+      if (compassDialBtn) {
+        compassDialBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.compass.ping();
+        });
+      }
+
       // Close modal buttons & backdrop click
       Object.values(modals).forEach((modalEl) => {
         if (!modalEl) return;
@@ -1349,8 +1612,10 @@
     enterHudView() {
       this.closeActiveModal(false);
       this.state = GameState.HUD;
+      this.mapRenderer.showCornerRose = false;
       this.elements.mainMenu.classList.add("is-hidden");
       this.hud.show();
+      this.compass.recalculate();
     }
 
     /**
@@ -1358,6 +1623,7 @@
      */
     returnToMenu() {
       this.hud.hide();
+      this.mapRenderer.showCornerRose = true;
       this.state = GameState.MENU;
       this.elements.mainMenu.classList.remove("is-hidden");
       if (this.elements.playBtn) {
@@ -1454,6 +1720,7 @@
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }
+      this.compass.step(dt, reduceMotion);
       this.mapRenderer.render(now * 0.001, reduceMotion);
 
       this.rafId = window.requestAnimationFrame(this.tick);

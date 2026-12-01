@@ -1372,6 +1372,174 @@ body {
 }
 
 /* ==========================================================================
+   Interactive Compass Navigation System (Bottom-Left Binnacle)
+   ========================================================================== */
+
+.compass-nav {
+  position: absolute;
+  left: clamp(16px, 2.2vw, 28px);
+  bottom: clamp(12px, 2vh, 20px);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.compass-dial-btn {
+  pointer-events: auto;
+  position: relative;
+  width: clamp(134px, 12.5vw, 174px);
+  height: clamp(134px, 12.5vw, 174px);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  filter: drop-shadow(0 14px 26px rgba(1, 7, 15, 0.72));
+  transition:
+    transform var(--transition-ui),
+    filter var(--transition-ui);
+}
+
+.compass-dial-btn:hover {
+  transform: scale(1.035);
+  filter:
+    drop-shadow(0 16px 30px rgba(1, 7, 15, 0.8))
+    drop-shadow(0 0 18px rgba(212, 169, 98, 0.25));
+}
+
+.compass-dial-btn:active {
+  transform: scale(0.985);
+}
+
+.compass-dial-btn:focus-visible {
+  outline: 2px solid var(--brass-light);
+  outline-offset: 4px;
+}
+
+.compass-dial-btn.is-pinging {
+  filter:
+    drop-shadow(0 16px 32px rgba(1, 7, 15, 0.85))
+    drop-shadow(0 0 24px rgba(86, 194, 196, 0.45));
+}
+
+.nav-compass-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cardinal-letter {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--brass-light);
+  letter-spacing: 0.04em;
+}
+
+.cardinal-letter--n {
+  fill: #ff9a5c;
+}
+
+.cardinal-sub {
+  font-family: var(--font-sans);
+  font-size: 6px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  fill: rgba(234, 215, 180, 0.65);
+}
+
+.dest-bug-chevron {
+  fill: #56c2c4;
+  stroke: #041120;
+  stroke-width: 1;
+}
+
+.dest-bug-beacon {
+  fill: #8ff2f4;
+  animation: beacon-pulse 2.2s ease-in-out infinite;
+}
+
+.azimuth-tip-right {
+  fill: #e37b42;
+}
+
+.azimuth-tip-left {
+  fill: #f6b45e;
+}
+
+.azimuth-tail-right {
+  fill: #4f667e;
+}
+
+.azimuth-tail-left {
+  fill: #9eb3c9;
+}
+
+.compass-readout {
+  width: clamp(162px, 14.2vw, 198px);
+  padding: 7px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.compass-degree-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compass-bearing-group {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.compass-degree-num {
+  font-family: var(--font-display);
+  font-size: clamp(0.95rem, 1.25vw, 1.14rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-light);
+}
+
+.compass-cardinal-tag {
+  font-size: clamp(0.68rem, 0.85vw, 0.78rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7ee3ea;
+}
+
+.compass-dest-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(212, 169, 98, 0.2);
+}
+
+.dest-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #56c2c4;
+  box-shadow: 0 0 8px rgba(86, 194, 196, 0.9);
+  flex-shrink: 0;
+}
+
+.compass-dest-text {
+  font-size: clamp(0.64rem, 0.78vw, 0.74rem);
+  color: var(--text-parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
    Laptop & Shorter Viewport Tuning
    ========================================================================== */
 
@@ -1401,6 +1569,16 @@ body {
   .hud-bottom-dock {
     width: min(500px, 46%);
   }
+
+  .compass-dial-btn {
+    width: 128px;
+    height: 128px;
+  }
+
+  .compass-readout {
+    width: 158px;
+    padding: 6px 10px;
+  }
 }
 
 @media (max-width: 1180px) {
@@ -1421,6 +1599,16 @@ body {
 /* ==========================================================================
    Animations & Accessibility
    ========================================================================== */
+
+@keyframes beacon-pulse {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
 
 @keyframes hud-bar-sheen {
   0% {
@@ -1478,6 +1666,7 @@ body {
   .compass-svg-needle,
   .menu-compass,
   .menu-shell,
+  .dest-bug-beacon,
   .hud-bar-fill::after {
     animation: none;
   }

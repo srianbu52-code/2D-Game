@@ -333,6 +333,107 @@
             </div>
           </div>
         </div>
+
+        <!-- Interactive Compass Navigation System (Bottom-Left Binnacle) -->
+        <section
+          id="compass-nav"
+          class="compass-nav"
+          aria-label="Compass Navigation System"
+        >
+          <button
+            id="compass-dial-btn"
+            class="compass-dial-btn"
+            type="button"
+            aria-label="Nautical Navigation Compass — Click to calibrate and ping destination bearing"
+            title="Click to ping destination bearing on chart"
+          >
+            <svg class="nav-compass-svg" viewBox="0 0 220 220" fill="none">
+              <defs>
+                <radialGradient id="compassFaceGrad" cx="50%" cy="45%" r="55%">
+                  <stop offset="0%" stop-color="#10365a" />
+                  <stop offset="65%" stop-color="#071e36" />
+                  <stop offset="100%" stop-color="#041120" />
+                </radialGradient>
+                <linearGradient id="brassBezelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#f3d696" />
+                  <stop offset="50%" stop-color="#b8883e" />
+                  <stop offset="100%" stop-color="#7c5621" />
+                </linearGradient>
+              </defs>
+
+              <!-- Outer Brass Bezel & Face -->
+              <circle cx="110" cy="110" r="105" fill="url(#brassBezelGrad)" opacity="0.28" />
+              <circle cx="110" cy="110" r="102" fill="url(#compassFaceGrad)" stroke="url(#brassBezelGrad)" stroke-width="4" />
+              <circle cx="110" cy="110" r="88" stroke="rgba(234, 215, 180, 0.34)" stroke-width="1" />
+              <circle cx="110" cy="110" r="64" stroke="rgba(86, 194, 196, 0.22)" stroke-width="1" stroke-dasharray="3 4" />
+
+              <!-- Degree Ticks (Populated cleanly by CompassNavigator) -->
+              <g id="compass-ticks"></g>
+
+              <!-- Decorative Inner Compass Rose Star -->
+              <g class="compass-rose-bg" opacity="0.45">
+                <polygon points="110,54 118,102 110,96 102,102" fill="#d4a962" />
+                <polygon points="110,166 118,118 110,124 102,118" fill="#8b7248" />
+                <polygon points="54,110 102,102 96,110 102,118" fill="#8b7248" />
+                <polygon points="166,110 118,102 124,110 118,118" fill="#d4a962" />
+                <polygon points="73,73 105,101 101,105" fill="#9eb3c9" />
+                <polygon points="147,73 115,101 119,105" fill="#d4a962" />
+                <polygon points="147,147 115,119 119,115" fill="#9eb3c9" />
+                <polygon points="73,147 105,119 101,115" fill="#d4a962" />
+              </g>
+
+              <!-- Cardinal Direction Labels: North, South, East, West -->
+              <g class="compass-cardinals" text-anchor="middle" dominant-baseline="central">
+                <text class="cardinal-letter cardinal-letter--n" x="110" y="30">N</text>
+                <text class="cardinal-sub" x="110" y="43">NORTH</text>
+
+                <text class="cardinal-letter" x="190" y="110">E</text>
+                <text class="cardinal-sub" x="171" y="110">EAST</text>
+
+                <text class="cardinal-letter" x="110" y="190">S</text>
+                <text class="cardinal-sub" x="110" y="177">SOUTH</text>
+
+                <text class="cardinal-letter" x="30" y="110">W</text>
+                <text class="cardinal-sub" x="49" y="110">WEST</text>
+              </g>
+
+              <!-- Destination Direction Indicator Bug (Rotates to destination bearing) -->
+              <g id="compass-dest-bug" transform="rotate(84 110 110)">
+                <polygon class="dest-bug-chevron" points="110,12 117,22 103,22" />
+                <circle class="dest-bug-beacon" cx="110" cy="8" r="3.5" />
+              </g>
+
+              <!-- Smoothly Rotating Azimuth Needle -->
+              <g id="compass-azimuth-needle" transform="rotate(84 110 110)">
+                <!-- Forward Pointer (Points toward destination) -->
+                <polygon class="azimuth-tip-right" points="110,32 117,110 110,103" />
+                <polygon class="azimuth-tip-left" points="110,32 103,110 110,103" />
+                <!-- Counterweight Tail -->
+                <polygon class="azimuth-tail-right" points="110,170 115,110 110,116" />
+                <polygon class="azimuth-tail-left" points="110,170 105,110 110,116" />
+                <circle cx="110" cy="110" r="8" fill="#f0cf8b" stroke="#061628" stroke-width="2.5" />
+                <circle cx="110" cy="110" r="3" fill="#e37b42" />
+              </g>
+            </svg>
+          </button>
+
+          <!-- Azimuth Degree & Destination Direction Readout -->
+          <div class="hud-plaque compass-readout">
+            <div class="compass-degree-row">
+              <span class="hud-label">Azimuth</span>
+              <span class="compass-bearing-group">
+                <strong id="compass-degree-value" class="compass-degree-num">084°</strong>
+                <span id="compass-cardinal-value" class="compass-cardinal-tag">E</span>
+              </span>
+            </div>
+            <div class="compass-dest-row">
+              <span class="dest-dot" aria-hidden="true"></span>
+              <span id="compass-dest-indicator" class="compass-dest-text">
+                Dest: Bellows Haven
+              </span>
+            </div>
+          </div>
+        </section>
       </aside>
 
       <!-- Pre-Gameplay Launch Staging Overlay (Kept for optional fallback / compatibility) -->
