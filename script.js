@@ -1,9 +1,9 @@
 /**
- * Compass Bellows — Core Application & Main Menu Controller
+ * Compass Bellows — Complete 2D Nautical Adventure Game Engine
  * ---------------------------------------------------------------------------
- * Handles canvas scaling, asset loading, animated nautical ocean-map backdrop,
- * interactive main menu navigation, modal panels, and Sound ON/OFF state.
- * Gameplay logic is intentionally omitted at this stage.
+ * Orchestrates cached ocean chart rendering, navigation, Bellows Rig & air storage,
+ * multiple linked hearths, expansion/contraction cycles, declination storms,
+ * resource management, three-level progression, scoring, and audio/animations.
  */
 
 (() => {
@@ -507,6 +507,67 @@
       this.destination = { x: 1096, y: 224, label: "DESTINATION" };
       this.showCornerRose = true;
       this.sightlinePulse = 0;
+      this.staticChartCanvas = this.buildStaticChartLayer();
+    }
+
+    /**
+     * Pre-render unchanging ocean base, grid, rhumb lines, and watermark rose onto an offscreen canvas.
+     */
+    buildStaticChartLayer() {
+      if (typeof document === "undefined") {
+        return null;
+      }
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = this.width;
+      offCanvas.height = this.height;
+      const offCtx = offCanvas.getContext("2d");
+      if (!offCtx) {
+        return null;
+      }
+
+      const mainCtx = this.ctx;
+      try {
+        this.ctx = offCtx;
+        this.drawOceanBase();
+        this.drawCartographyGrid();
+        this.drawRhumbLines(this.compassCenter.x, this.compassCenter.y);
+        this.drawRhumbLines(960, 185);
+        this.drawChartWatermarkRose(640, 340, 118);
+      } finally {
+        this.ctx = mainCtx;
+      }
+      return offCanvas;
+    }
+
+    drawChartWatermarkRose(cx, cy, radius) {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = "rgba(212, 169, 98, 0.065)";
+      ctx.fillStyle = "rgba(212, 169, 98, 0.045)";
+      ctx.lineWidth = 1;
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 8; i += 1) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 4);
+        const len = i % 2 === 0 ? radius * 0.94 : radius * 0.64;
+        ctx.beginPath();
+        ctx.moveTo(0, -len);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(-10, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
     }
 
     /**
@@ -719,10 +780,14 @@
 
       const t = reduceMotion ? 0 : timeSeconds;
 
-      this.drawOceanBase();
-      this.drawCartographyGrid();
-      this.drawRhumbLines(this.compassCenter.x, this.compassCenter.y);
-      this.drawRhumbLines(960, 185);
+      if (this.staticChartCanvas) {
+        ctx.drawImage(this.staticChartCanvas, 0, 0);
+      } else {
+        this.drawOceanBase();
+        this.drawCartographyGrid();
+        this.drawRhumbLines(this.compassCenter.x, this.compassCenter.y);
+        this.drawRhumbLines(960, 185);
+      }
       this.drawAnimatedWaves(t);
       this.drawOceanCurrents(t);
       this.drawIslands(t);
@@ -2389,25 +2454,38 @@
       const { needle, destBug, degreeValue, cardinalValue, destIndicator } = this.elements;
       const displayDeg = Math.round(this.currentAngle) % 360;
       const targetDeg = Math.round(this.targetAngle) % 360;
+      const needleStr = this.currentAngle.toFixed(2);
+      const bugStr = this.targetAngle.toFixed(2);
+      if (!this.lastReadout) {
+        this.lastReadout = { needleStr: "", bugStr: "", degText: "", cardText: "", destText: "" };
+      }
 
-      if (needle) {
-        needle.setAttribute("transform", `rotate(${this.currentAngle.toFixed(2)} 110 110)`);
+      if (needle && this.lastReadout.needleStr !== needleStr) {
+        this.lastReadout.needleStr = needleStr;
+        needle.setAttribute("transform", `rotate(${needleStr} 110 110)`);
       }
-      if (destBug) {
-        destBug.setAttribute("transform", `rotate(${this.targetAngle.toFixed(2)} 110 110)`);
+      if (destBug && this.lastReadout.bugStr !== bugStr) {
+        this.lastReadout.bugStr = bugStr;
+        destBug.setAttribute("transform", `rotate(${bugStr} 110 110)`);
       }
-      if (degreeValue) {
-        degreeValue.textContent = `${String(displayDeg).padStart(3, "0")}°`;
+      const degText = `${String(displayDeg).padStart(3, "0")}°`;
+      if (degreeValue && this.lastReadout.degText !== degText) {
+        this.lastReadout.degText = degText;
+        degreeValue.textContent = degText;
       }
-      if (cardinalValue) {
-        cardinalValue.textContent = this.formatCompassCardinal(displayDeg);
+      const cardText = this.formatCompassCardinal(displayDeg);
+      if (cardinalValue && this.lastReadout.cardText !== cardText) {
+        this.lastReadout.cardText = cardText;
+        cardinalValue.textContent = cardText;
       }
       if (destIndicator) {
-        if (this.stormMeta?.selectedRouteBlocked && this.stormMeta?.alternativeRouteName) {
-          destIndicator.textContent = `Blocked · Plot ${this.stormMeta.alternativeRouteName}`;
-        } else {
-          const routeTag = this.stormMeta?.selectedRouteName || "Bellows Haven";
-          destIndicator.textContent = `Dest ${String(targetDeg).padStart(3, "0")}° · ${routeTag}`;
+        const destText =
+          this.stormMeta?.selectedRouteBlocked && this.stormMeta?.alternativeRouteName
+            ? `Blocked · Plot ${this.stormMeta.alternativeRouteName}`
+            : `Dest ${String(targetDeg).padStart(3, "0")}° · ${this.stormMeta?.selectedRouteName || "Bellows Haven"}`;
+        if (this.lastReadout.destText !== destText) {
+          this.lastReadout.destText = destText;
+          destIndicator.textContent = destText;
         }
       }
     }
@@ -4407,9 +4485,8 @@
           this.gameState.energy + (baseRate + bonus) * dt
         );
         this.hud.setEnergy(nextEnergy, this.gameState.energyMax);
+        this.syncUI();
       }
-
-      this.syncUI();
     }
 
     syncUI() {
@@ -5282,7 +5359,11 @@
             : "Forge";
         const resTag = resDone ? "Res ✓" : "Res";
         const navTag = harborDone ? "Harbor ✓" : `Buoys ${reachedCount}/${totalCp}`;
-        this.elements.hudObjectives.textContent = `${heatTag} · ${resTag} · ${navTag}`;
+        const nextText = `${heatTag} · ${resTag} · ${navTag}`;
+        if (this.lastObjectivesText !== nextText) {
+          this.lastObjectivesText = nextText;
+          this.elements.hudObjectives.textContent = nextText;
+        }
       }
     }
 

@@ -874,6 +874,14 @@ body {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), var(--shadow-glow);
 }
 
+.panel-btn:active {
+  transform: translateY(0);
+}
+
+#compass-azimuth-needle {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.68));
+}
+
 /* ==========================================================================
    Loading Screen Overlay
    ========================================================================== */
@@ -1020,14 +1028,17 @@ body {
   pointer-events: none;
   opacity: 1;
   visibility: visible;
+  transform: scale(1);
   transition:
     opacity var(--transition-overlay),
-    visibility var(--transition-overlay);
+    visibility var(--transition-overlay),
+    transform var(--transition-overlay);
 }
 
 .game-hud.is-hidden {
   opacity: 0;
   visibility: hidden;
+  transform: scale(1.012);
 }
 
 /* Shared Nautical Brass & Navy Plaque */
@@ -1035,11 +1046,11 @@ body {
   position: relative;
   pointer-events: auto;
   border-radius: 9px;
-  background: linear-gradient(180deg, rgba(13, 39, 69, 0.9) 0%, rgba(5, 18, 34, 0.93) 100%);
-  border: 1px solid rgba(212, 169, 98, 0.45);
+  background: linear-gradient(168deg, rgba(16, 46, 80, 0.91) 0%, rgba(5, 17, 33, 0.94) 100%);
+  border: 1px solid rgba(212, 169, 98, 0.48);
   box-shadow:
-    0 10px 24px rgba(1, 7, 15, 0.62),
-    inset 0 1px 0 rgba(240, 207, 139, 0.22),
+    0 12px 26px rgba(1, 7, 15, 0.66),
+    inset 0 1px 0 rgba(240, 207, 139, 0.24),
     inset 0 0 14px rgba(8, 28, 52, 0.65);
   backdrop-filter: blur(8px);
 }
