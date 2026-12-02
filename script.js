@@ -1582,6 +1582,18 @@
       },
       dynamoRechargeRate: 1.6,
     },
+    scoring: {
+      stageScore: 0,
+      totalScore: 0,
+      breakdown: {
+        actions: 0,
+        objectives: 0,
+        efficiency: 0,
+        penalties: 0,
+      },
+      levelBestScores: { 1: 0, 2: 0, 3: 0 },
+      levelRatings: {},
+    },
   });
 
   /**
@@ -2427,6 +2439,9 @@
             this.vel.x -= vn * nx;
             this.vel.y -= vn * ny;
           }
+          if (typeof this.onStormCollision === "function") {
+            this.onStormCollision(storm);
+          }
         }
       }
 
@@ -2549,6 +2564,9 @@
     operate() {
       const energyCost = this.gameState.resources?.costs?.bellowsPumpEnergy ?? 6;
       if (this.resourceManager && !this.resourceManager.consumeEnergy(energyCost, "Bellows Rig")) {
+        if (typeof this.onOperateBlocked === "function") {
+          this.onOperateBlocked("insufficient_energy");
+        }
         return {
           operated: false,
           reason: "insufficient_energy",
@@ -3160,11 +3178,17 @@
       if (storedTotal <= 0) {
         this.sound.playWarning();
         this.airPressure.showMessage("No Stored Air in Bladders — Fill Bladders First!");
+        if (typeof this.onResourceFailure === "function") {
+          this.onResourceFailure("no_stored_air");
+        }
         return { heated: false, reason: "no_stored_air", airUsed: 0, energyUsed: 0, hearthId, temp: hearth.temp };
       }
 
       const energyCost = this.gameState.resources?.costs?.hearthStokeEnergy ?? 2;
       if (this.resourceManager && !this.resourceManager.consumeEnergy(energyCost, hearth.label)) {
+        if (typeof this.onResourceFailure === "function") {
+          this.onResourceFailure("insufficient_energy");
+        }
         return { heated: false, reason: "insufficient_energy", airUsed: 0, energyUsed: 0, hearthId, temp: hearth.temp };
       }
 
@@ -3268,6 +3292,9 @@
               this.airPressure.showMessage(
                 `${hearth.label} Unstable (${nextBand === "low" ? "Low" : "High"}) — ${reason}`
               );
+              if (typeof this.onHearthInstability === "function") {
+                this.onHearthInstability(hearth, nextBand);
+              }
             }
           }
         }
@@ -3289,6 +3316,9 @@
             );
             if (this.resourceManager) {
               this.resourceManager.grantEnergy(18, "Forge Dynamo Bonus");
+            }
+            if (typeof this.onObjectiveCompleted === "function") {
+              this.onObjectiveCompleted(activeHearths.length);
             }
           }
         } else if (obj.holdSeconds > 0) {
@@ -3697,6 +3727,9 @@
         this.airPressure.showMessage(
           `${route.name} is blocked by Declination Storm — Sail ${altName}!`
         );
+        if (typeof this.onBlockedRouteAttempt === "function") {
+          this.onBlockedRouteAttempt(route);
+        }
         return false;
       }
 
@@ -3981,6 +4014,9 @@
       }
 
       const lowThreshold = this.gameState.resources.lowThresholds.energy;
+      if (nextEnergy <= 0 && typeof this.onEnergyDepleted === "function") {
+        this.onEnergyDepleted();
+      }
       if (nextEnergy <= lowThreshold && Date.now() - this.lastLowWarnTime > 2200) {
         this.lastLowWarnTime = Date.now();
         this.airPressure.showMessage(
@@ -4210,6 +4246,274 @@
     }
   }
 
+  /**
+   * Centralized Scoring and Reward System.
+   * Tracks stage points, prevents duplicate rewards on completed objectives,
+   * awards hearth maintenance & efficiency bonuses, deducts penalties for failures/waste,
+   * drives animated HUD score feedback, computes Bronze/Silver/Gold ratings,
+   * and maintains campaign totals across all three levels.
+   */
+  class ScoringSystem {
+    constructor(app) {
+      this.app = app;
+      this.gameState = app.gameState;
+
+      this.displayedScore = 0;
+      this.elapsedSeconds = 0;
+      this.maintenanceTimer = 0;
+      this.deltaTimer = 0;
+      this.cardFlashTimer = 0;
+      this.awardedKeys = new Set();
+      this.penaltyCooldowns = new Map();
+
+      this.ratingThresholds = {
+        1: { gold: 450, silver: 280, parSeconds: 65 },
+        2: { gold: 650, silver: 420, parSeconds: 95 },
+        3: { gold: 750, silver: 480, parSeconds: 115 },
+      };
+
+      this.elements = {
+        card: document.getElementById("hud-score-card"),
+        value: document.getElementById("hud-score-value"),
+        totalValue: document.getElementById("hud-total-score-value"),
+        delta: document.getElementById("hud-score-delta"),
+      };
+
+      this.syncHUD(true);
+    }
+
+    resetForLevel(levelId, savedScores = { 1: 0, 2: 0, 3: 0 }, savedRatings = {}) {
+      const scoring = this.gameState.scoring;
+      scoring.stageScore = 0;
+      scoring.breakdown = { actions: 0, objectives: 0, efficiency: 0, penalties: 0 };
+      scoring.levelBestScores = {
+        1: Number(savedScores[1]) || 0,
+        2: Number(savedScores[2]) || 0,
+        3: Number(savedScores[3]) || 0,
+      };
+      scoring.levelRatings = { ...savedRatings };
+      scoring.totalScore = this.computeSavedTotal();
+
+      this.displayedScore = 0;
+      this.elapsedSeconds = 0;
+      this.maintenanceTimer = 0;
+      this.deltaTimer = 0;
+      this.cardFlashTimer = 0;
+      this.awardedKeys.clear();
+      this.penaltyCooldowns.clear();
+      this.activeLevelId = Number(levelId) || 1;
+
+      if (this.elements.delta) {
+        this.elements.delta.classList.add("is-hidden");
+      }
+      this.syncHUD(true);
+    }
+
+    computeSavedTotal() {
+      const best = this.gameState.scoring.levelBestScores;
+      return (Number(best[1]) || 0) + (Number(best[2]) || 0) + (Number(best[3]) || 0);
+    }
+
+    getLiveTotalScore() {
+      const lvl = Number(this.activeLevelId || this.app.levels?.currentLevelId || 1);
+      const best = this.gameState.scoring.levelBestScores;
+      let total = 0;
+      for (const id of [1, 2, 3]) {
+        const saved = Number(best[id]) || 0;
+        total += id === lvl ? Math.max(saved, this.gameState.scoring.stageScore) : saved;
+      }
+      return total;
+    }
+
+    awardPoints(points, reason = "Reward", category = "actions") {
+      const amount = Math.max(0, Math.round(Number(points) || 0));
+      if (amount <= 0) return 0;
+
+      const scoring = this.gameState.scoring;
+      scoring.stageScore += amount;
+      if (scoring.breakdown[category] !== undefined) {
+        scoring.breakdown[category] += amount;
+      }
+      scoring.totalScore = this.getLiveTotalScore();
+
+      this.showDeltaAnimation(amount, true, reason);
+      this.syncHUD();
+      return scoring.stageScore;
+    }
+
+    awardOnce(uniqueKey, points, reason = "Objective", category = "objectives") {
+      if (!uniqueKey || this.awardedKeys.has(uniqueKey)) {
+        return false;
+      }
+      this.awardedKeys.add(uniqueKey);
+      this.awardPoints(points, reason, category);
+      return true;
+    }
+
+    deductPoints(points, reason = "Penalty", cooldownKey = null, cooldownMs = 2000) {
+      const amount = Math.max(0, Math.round(Number(points) || 0));
+      if (amount <= 0) return 0;
+
+      const now = Date.now();
+      if (cooldownKey) {
+        const last = this.penaltyCooldowns.get(cooldownKey) || 0;
+        if (now - last < cooldownMs) {
+          return 0;
+        }
+        this.penaltyCooldowns.set(cooldownKey, now);
+      }
+
+      const scoring = this.gameState.scoring;
+      const actualDeduction = Math.min(scoring.stageScore, amount);
+      scoring.stageScore = Math.max(0, scoring.stageScore - amount);
+      scoring.breakdown.penalties += amount;
+      scoring.totalScore = this.getLiveTotalScore();
+
+      this.showDeltaAnimation(amount, false, reason);
+      this.syncHUD();
+      return actualDeduction > 0 ? actualDeduction : amount;
+    }
+
+    showDeltaAnimation(amount, isGain, reason) {
+      const { card, delta } = this.elements;
+      if (delta) {
+        delta.classList.remove("is-hidden", "is-gain", "is-loss");
+        void delta.offsetWidth;
+        delta.classList.add(isGain ? "is-gain" : "is-loss");
+        delta.textContent = isGain ? `+${amount}` : `-${amount}`;
+        delta.title = reason;
+        this.deltaTimer = 0.95;
+      }
+      if (card) {
+        card.classList.remove("is-scoring-gain", "is-scoring-loss");
+        void card.offsetWidth;
+        card.classList.add(isGain ? "is-scoring-gain" : "is-scoring-loss");
+        this.cardFlashTimer = 0.45;
+      }
+    }
+
+    getRatingForScore(levelId, score) {
+      const t = this.ratingThresholds[levelId] || this.ratingThresholds[1];
+      if (score >= t.gold) return "Gold";
+      if (score >= t.silver) return "Silver";
+      return "Bronze";
+    }
+
+    finalizeLevel(levelId = 1) {
+      const lvl = Number(levelId) || 1;
+      const effKey = `efficiency:L${lvl}`;
+      const thresholds = this.ratingThresholds[lvl] || this.ratingThresholds[1];
+      const scoring = this.gameState.scoring;
+
+      if (!this.awardedKeys.has(effKey)) {
+        const par = thresholds.parSeconds;
+        const timeRatio = Math.max(0, Math.min(1, (par - this.elapsedSeconds) / par));
+        const timeBonus = Math.round(30 + timeRatio * 120);
+        const energyRatio = Math.max(
+          0,
+          Math.min(1, (this.gameState.energy || 0) / (this.gameState.energyMax || 100))
+        );
+        const resourceBonus = Math.round(energyRatio * 100);
+        const cleanBonus = scoring.breakdown.penalties === 0 ? 50 : 0;
+        const totalEfficiency = timeBonus + resourceBonus + cleanBonus;
+
+        this.awardOnce(effKey, totalEfficiency, "Efficiency Bonus", "efficiency");
+      }
+
+      const stageScore = scoring.stageScore;
+      const rating = this.getRatingForScore(lvl, stageScore);
+      const prevBest = Number(scoring.levelBestScores[lvl]) || 0;
+      if (stageScore >= prevBest) {
+        scoring.levelBestScores[lvl] = stageScore;
+        scoring.levelRatings[lvl] = rating;
+      } else if (!scoring.levelRatings[lvl]) {
+        scoring.levelRatings[lvl] = this.getRatingForScore(lvl, prevBest);
+      }
+      scoring.totalScore = this.computeSavedTotal();
+      this.displayedScore = stageScore;
+      this.syncHUD(true);
+
+      return {
+        levelId: lvl,
+        stageScore,
+        totalScore: scoring.totalScore,
+        rating,
+        breakdown: { ...scoring.breakdown },
+        elapsedSeconds: Number(this.elapsedSeconds.toFixed(1)),
+      };
+    }
+
+    step(dt, isHudActive = false) {
+      if (this.deltaTimer > 0) {
+        this.deltaTimer = Math.max(0, this.deltaTimer - dt);
+        if (this.deltaTimer === 0 && this.elements.delta) {
+          this.elements.delta.classList.add("is-hidden");
+        }
+      }
+
+      if (this.cardFlashTimer > 0) {
+        this.cardFlashTimer = Math.max(0, this.cardFlashTimer - dt);
+        if (this.cardFlashTimer === 0 && this.elements.card) {
+          this.elements.card.classList.remove("is-scoring-gain", "is-scoring-loss");
+        }
+      }
+
+      if (isHudActive && !this.app.levels?.levelCompleted) {
+        this.elapsedSeconds += dt;
+
+        // Periodic reward for maintaining all active hearths within target ranges
+        const activeHearths = this.app.forge.getActiveHearths();
+        const allStable =
+          activeHearths.length > 0 &&
+          activeHearths.every((h) => this.app.forge.getHearthBand(h) === "stable");
+
+        if (allStable) {
+          this.maintenanceTimer += dt;
+          if (this.maintenanceTimer >= 2.0) {
+            this.maintenanceTimer -= 2.0;
+            this.awardPoints(10, "Hearths Target Maintained", "objectives");
+          }
+        } else {
+          this.maintenanceTimer = 0;
+        }
+      }
+
+      // Smooth count-up / count-down counter animation
+      const target = this.gameState.scoring.stageScore;
+      if (Math.abs(target - this.displayedScore) > 0.4) {
+        this.displayedScore += (target - this.displayedScore) * Math.min(1, dt * 14);
+        this.syncHUD(false);
+      } else if (this.displayedScore !== target) {
+        this.displayedScore = target;
+        this.syncHUD(false);
+      }
+    }
+
+    syncHUD(snapDisplay = false) {
+      if (snapDisplay) {
+        this.displayedScore = this.gameState.scoring.stageScore;
+      }
+      if (this.elements.value) {
+        this.elements.value.textContent = String(Math.round(this.displayedScore));
+      }
+      if (this.elements.totalValue) {
+        this.elements.totalValue.textContent = String(this.getLiveTotalScore());
+      }
+    }
+
+    getState() {
+      return {
+        stageScore: this.gameState.scoring.stageScore,
+        displayedScore: Math.round(this.displayedScore),
+        totalScore: this.getLiveTotalScore(),
+        breakdown: { ...this.gameState.scoring.breakdown },
+        levelBestScores: { ...this.gameState.scoring.levelBestScores },
+        levelRatings: { ...this.gameState.scoring.levelRatings },
+        elapsedSeconds: Number(this.elapsedSeconds.toFixed(1)),
+      };
+    }
+  }
+
   const LEVEL_CONFIGS = [
     {
       id: 1,
@@ -4385,6 +4689,13 @@
         completeEyebrow: document.getElementById("complete-eyebrow"),
         completeTitle: document.getElementById("complete-title"),
         completeBanner: document.getElementById("complete-unlock-banner"),
+        ratingBadge: document.getElementById("complete-rating-badge"),
+        stageScore: document.getElementById("complete-stage-score"),
+        totalScore: document.getElementById("complete-total-score"),
+        ptsActions: document.getElementById("complete-pts-actions"),
+        ptsObjectives: document.getElementById("complete-pts-objectives"),
+        ptsEfficiency: document.getElementById("complete-pts-efficiency"),
+        ptsPenalties: document.getElementById("complete-pts-penalties"),
         statCheckpoints: document.getElementById("complete-stat-checkpoints"),
         statHearths: document.getElementById("complete-stat-hearths"),
         statAir: document.getElementById("complete-stat-air"),
@@ -4398,7 +4709,13 @@
     }
 
     loadSessionProgress() {
-      const fallback = { unlockedLevel: 1, completedLevels: [] };
+      const fallback = {
+        unlockedLevel: 1,
+        completedLevels: [],
+        levelScores: { 1: 0, 2: 0, 3: 0 },
+        levelRatings: {},
+        totalScore: 0,
+      };
       try {
         const raw = window.sessionStorage.getItem(SESSION_PROGRESS_KEY);
         if (!raw) return fallback;
@@ -4407,7 +4724,23 @@
         const completed = Array.isArray(parsed?.completedLevels)
           ? [...new Set(parsed.completedLevels.map(Number).filter((n) => n >= 1 && n <= 3))]
           : [];
-        return { unlockedLevel: unlocked, completedLevels: completed };
+        const levelScores = {
+          1: Number(parsed?.levelScores?.[1]) || 0,
+          2: Number(parsed?.levelScores?.[2]) || 0,
+          3: Number(parsed?.levelScores?.[3]) || 0,
+        };
+        const levelRatings =
+          parsed?.levelRatings && typeof parsed.levelRatings === "object"
+            ? parsed.levelRatings
+            : {};
+        const totalScore = levelScores[1] + levelScores[2] + levelScores[3];
+        return {
+          unlockedLevel: unlocked,
+          completedLevels: completed,
+          levelScores,
+          levelRatings,
+          totalScore,
+        };
       } catch {
         return fallback;
       }
@@ -4435,8 +4768,9 @@
 
     renderLevelSelect() {
       const { levelCardsGrid, sessionSummary } = this.elements;
+      const totalPts = this.sessionProgress.totalScore || 0;
       if (sessionSummary) {
-        sessionSummary.textContent = `${this.sessionProgress.unlockedLevel} / ${this.levels.length} Unlocked · ${this.sessionProgress.completedLevels.length} Cleared`;
+        sessionSummary.textContent = `${this.sessionProgress.unlockedLevel} / ${this.levels.length} Unlocked · ${this.sessionProgress.completedLevels.length} Cleared · ${totalPts} pts`;
       }
       if (!levelCardsGrid) return;
 
@@ -4449,7 +4783,15 @@
         card.className = `level-card ${unlocked ? "is-unlocked" : "is-locked"} ${completed ? "is-completed" : ""}`;
         card.setAttribute("data-level-card", String(lvl.id));
 
-        const stateLabel = completed ? "Completed ✓" : unlocked ? "Unlocked" : "Locked";
+        const bestScore = Number(this.sessionProgress.levelScores?.[lvl.id]) || 0;
+        const savedRating = this.sessionProgress.levelRatings?.[lvl.id];
+        const stateLabel = completed
+          ? savedRating
+            ? `${savedRating} · ${bestScore}`
+            : "Completed ✓"
+          : unlocked
+            ? "Unlocked"
+            : "Locked";
         const stateClass = completed ? "is-completed" : unlocked ? "is-unlocked" : "is-locked";
         const btnLabel = completed ? "Replay" : unlocked ? "Play Stage" : "Locked";
 
@@ -4552,6 +4894,13 @@
       this.app.forge.configureForLevel(cfg);
       this.app.storms.configureForLevel(cfg);
       this.app.player.configureForLevel(cfg);
+      if (this.app.scoring) {
+        this.app.scoring.resetForLevel(
+          cfg.id,
+          this.sessionProgress.levelScores,
+          this.sessionProgress.levelRatings
+        );
+      }
 
       this.syncObjectivesHUD();
       this.app.enterHudView();
@@ -4612,6 +4961,15 @@
       this.app.player.setActive(false);
 
       const cfg = this.getLevelConfig(this.currentLevelId);
+      const scoreSummary = this.app.scoring
+        ? this.app.scoring.finalizeLevel(cfg.id)
+        : {
+            stageScore: 0,
+            totalScore: 0,
+            rating: "Bronze",
+            breakdown: { actions: 0, objectives: 0, efficiency: 0, penalties: 0 },
+          };
+
       if (!this.sessionProgress.completedLevels.includes(cfg.id)) {
         this.sessionProgress.completedLevels.push(cfg.id);
       }
@@ -4619,6 +4977,9 @@
       if (cfg.id < 3) {
         this.sessionProgress.unlockedLevel = Math.max(this.sessionProgress.unlockedLevel, cfg.id + 1);
       }
+      this.sessionProgress.levelScores = { ...this.app.gameState.scoring.levelBestScores };
+      this.sessionProgress.levelRatings = { ...this.app.gameState.scoring.levelRatings };
+      this.sessionProgress.totalScore = scoreSummary.totalScore;
       this.saveSessionProgress();
       this.renderLevelSelect();
 
@@ -4626,12 +4987,31 @@
         completeEyebrow,
         completeTitle,
         completeBanner,
+        ratingBadge,
+        stageScore,
+        totalScore,
+        ptsActions,
+        ptsObjectives,
+        ptsEfficiency,
+        ptsPenalties,
         statCheckpoints,
         statHearths,
         statAir,
         statEnergy,
         nextLevelBtn,
       } = this.elements;
+
+      if (ratingBadge) {
+        const ratingLower = scoreSummary.rating.toLowerCase();
+        ratingBadge.className = `complete-rating-badge is-${ratingLower}`;
+        ratingBadge.textContent = `★ ${scoreSummary.rating.toUpperCase()}`;
+      }
+      if (stageScore) stageScore.textContent = String(scoreSummary.stageScore);
+      if (totalScore) totalScore.textContent = String(scoreSummary.totalScore);
+      if (ptsActions) ptsActions.textContent = `+${scoreSummary.breakdown.actions}`;
+      if (ptsObjectives) ptsObjectives.textContent = `+${scoreSummary.breakdown.objectives}`;
+      if (ptsEfficiency) ptsEfficiency.textContent = `+${scoreSummary.breakdown.efficiency}`;
+      if (ptsPenalties) ptsPenalties.textContent = `-${scoreSummary.breakdown.penalties}`;
 
       if (completeEyebrow) {
         completeEyebrow.textContent = `Level 0${cfg.id} · ${cfg.difficulty} Cleared`;
@@ -4734,15 +5114,72 @@
         this.airPressure,
         this.sound
       );
+      this.scoring = new ScoringSystem(this);
 
       this.bellows.setResourceManager(this.resources);
       this.airPressure.setResourceManager(this.resources);
       this.airBladders.setResourceManager(this.resources);
       this.forge.setResourceManager(this.resources);
-      this.player.onCheckpointReached = ({ isFinal }) => {
-        this.resources.grantEnergy(isFinal ? 18 : 10, isFinal ? "Harbor Dynamo Surge" : "Buoy Dynamo");
-      };
       this.levels = new LevelProgressionSystem(this);
+      this.scoring.resetForLevel(
+        this.levels.currentLevelId,
+        this.levels.sessionProgress.levelScores,
+        this.levels.sessionProgress.levelRatings
+      );
+
+      this.bellows.onPump((payload) => {
+        if (payload?.operated) {
+          this.scoring.awardPoints(15, "Bellows Pump", "actions");
+        }
+      });
+      this.bellows.onOperateBlocked = () => {
+        this.scoring.deductPoints(10, "No Energy for Bellows", "penalty:bellows-no-energy", 2000);
+      };
+      this.forge.onResourceFailure = () => {
+        this.scoring.deductPoints(10, "Insufficient Stoke Resources", "penalty:forge-no-res", 2000);
+      };
+      this.forge.onHearthInstability = (hearth, band) => {
+        this.scoring.deductPoints(
+          15,
+          `${hearth.label} Unstable (${band})`,
+          `penalty:hearth:${hearth.id}`,
+          3500
+        );
+      };
+      this.forge.onObjectiveCompleted = (activeCount) => {
+        const lvl = this.levels.currentLevelId;
+        this.scoring.awardOnce(
+          `heatingObjective:L${lvl}`,
+          activeCount === 1 ? 150 : 200,
+          activeCount === 1 ? "Forge Stabilized" : "All 3 Hearths Stabilized",
+          "objectives"
+        );
+      };
+      this.resources.onEnergyDepleted = () => {
+        this.scoring.deductPoints(15, "Machine Energy Depleted", "penalty:energy-zero", 3500);
+      };
+      this.storms.onBlockedRouteAttempt = (route) => {
+        this.scoring.deductPoints(
+          15,
+          `${route.name} Blocked by Storm`,
+          "penalty:blocked-route",
+          2500
+        );
+      };
+      this.player.onStormCollision = () => {
+        this.scoring.deductPoints(15, "Declination Storm Impact", "penalty:storm-impact", 2500);
+      };
+      this.player.onCheckpointReached = ({ checkpoint, index, isFinal }) => {
+        this.resources.grantEnergy(isFinal ? 18 : 10, isFinal ? "Harbor Dynamo Surge" : "Buoy Dynamo");
+        const lvl = this.levels.currentLevelId;
+        const dedupKey = `cp:L${lvl}:${isFinal ? "final" : `wp:${index}:${checkpoint.name}`}`;
+        this.scoring.awardOnce(
+          dedupKey,
+          isFinal ? 150 : 50,
+          isFinal ? "Harbor Reached" : `${checkpoint.name} Reached`,
+          isFinal ? "objectives" : "actions"
+        );
+      };
 
       this.assets = {
         images: new Map(),
@@ -5211,6 +5648,7 @@
       this.forge.step(dt, isActive);
       this.storms.step(dt, isActive);
       this.resources.step(dt, isActive);
+      this.scoring.step(dt, isActive);
       this.levels.step(isActive);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);

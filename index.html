@@ -245,8 +245,17 @@
             </div>
           </div>
 
-          <!-- Right Group: Available Energy & Quick Controls -->
+          <!-- Right Group: Score, Available Energy & Quick Controls -->
           <div class="hud-group hud-group--right">
+            <div id="hud-score-card" class="hud-plaque hud-score-card" title="Stage Score &amp; Campaign Total">
+              <div class="hud-score-top">
+                <span class="hud-label">Score</span>
+                <span id="hud-score-delta" class="hud-score-delta is-hidden">+0</span>
+              </div>
+              <strong id="hud-score-value" class="hud-score-num">0</strong>
+              <span class="hud-total-score-line">Total: <strong id="hud-total-score-value">0</strong></span>
+            </div>
+
             <div id="hud-energy-card" class="hud-plaque hud-energy-card" title="Available Machine Energy">
               <span class="hud-icon hud-icon--energy" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
@@ -1093,6 +1102,33 @@
           <p id="complete-unlock-banner" class="complete-unlock-banner">
             Level 2: Multiple Hearth Challenge Unlocked!
           </p>
+
+          <!-- Final Score & Performance Rating Summary -->
+          <div class="complete-score-hero">
+            <div class="complete-rating-wrap">
+              <span class="credit-role">Performance Rating</span>
+              <span id="complete-rating-badge" class="complete-rating-badge is-gold" role="status">
+                ★ GOLD
+              </span>
+            </div>
+            <div class="complete-score-totals">
+              <div class="complete-score-col">
+                <span class="credit-role">Stage Score</span>
+                <strong id="complete-stage-score" class="complete-score-num">0</strong>
+              </div>
+              <div class="complete-score-col">
+                <span class="credit-role">Total (3 Levels)</span>
+                <strong id="complete-total-score" class="complete-score-num">0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="complete-score-breakdown">
+            <span>Actions: <strong id="complete-pts-actions">+0</strong></span>
+            <span>Objectives: <strong id="complete-pts-objectives">+0</strong></span>
+            <span>Efficiency: <strong id="complete-pts-efficiency">+0</strong></span>
+            <span>Penalties: <strong id="complete-pts-penalties">-0</strong></span>
+          </div>
 
           <div id="complete-stats-grid" class="complete-stats-grid">
             <div class="complete-stat-box">

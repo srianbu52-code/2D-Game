@@ -3952,3 +3952,204 @@ body {
   background: rgba(5, 17, 32, 0.68);
   border: 1px solid rgba(212, 169, 98, 0.22);
 }
+
+/* ==========================================================================
+   Scoring & Reward System: HUD Score Plaque, Animations & Rating Badges
+   ========================================================================== */
+
+.hud-score-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: clamp(92px, 8.6vw, 122px);
+  padding: 5px 10px;
+  gap: 1px;
+  transition:
+    border-color var(--transition-ui),
+    box-shadow var(--transition-ui),
+    transform 180ms ease-out;
+}
+
+.hud-score-card.is-scoring-gain {
+  border-color: rgba(114, 224, 180, 0.9);
+  box-shadow:
+    0 8px 20px rgba(1, 7, 15, 0.65),
+    0 0 18px rgba(114, 224, 180, 0.42);
+  transform: translateY(-1px) scale(1.02);
+}
+
+.hud-score-card.is-scoring-loss {
+  border-color: rgba(255, 108, 84, 0.9);
+  box-shadow:
+    0 8px 20px rgba(1, 7, 15, 0.65),
+    0 0 18px rgba(255, 108, 84, 0.42);
+}
+
+.hud-score-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hud-score-num {
+  font-family: var(--font-display);
+  font-size: clamp(0.88rem, 1.1vw, 1.04rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--brass-light);
+}
+
+.hud-total-score-line {
+  font-size: clamp(0.52rem, 0.62vw, 0.58rem);
+  font-weight: 600;
+  color: rgba(234, 215, 180, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-total-score-line strong {
+  color: #8de6f0;
+  font-weight: 700;
+}
+
+.hud-score-delta {
+  position: relative;
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  animation: score-delta-pop 0.85s ease-out forwards;
+}
+
+.hud-score-delta.is-hidden {
+  display: none;
+}
+
+.hud-score-delta.is-gain {
+  background: rgba(86, 194, 154, 0.25);
+  border: 1px solid rgba(114, 224, 180, 0.75);
+  color: #a4f5d3;
+}
+
+.hud-score-delta.is-loss {
+  background: rgba(235, 74, 48, 0.25);
+  border: 1px solid rgba(255, 118, 86, 0.8);
+  color: #ffab96;
+}
+
+/* Final Score & Performance Rating Hero in Completion Modal */
+.complete-score-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: rgba(5, 17, 32, 0.8);
+  border: 1px solid rgba(212, 169, 98, 0.32);
+}
+
+.complete-rating-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.complete-rating-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.complete-rating-badge.is-gold {
+  background: linear-gradient(135deg, rgba(246, 196, 78, 0.34), rgba(186, 128, 28, 0.44));
+  border: 1px solid rgba(255, 224, 126, 0.88);
+  color: #ffe89e;
+  box-shadow: 0 0 18px rgba(246, 196, 78, 0.35);
+}
+
+.complete-rating-badge.is-silver {
+  background: linear-gradient(135deg, rgba(200, 216, 232, 0.28), rgba(116, 138, 162, 0.38));
+  border: 1px solid rgba(220, 235, 248, 0.82);
+  color: #e6f2fc;
+  box-shadow: 0 0 14px rgba(190, 214, 236, 0.28);
+}
+
+.complete-rating-badge.is-bronze {
+  background: linear-gradient(135deg, rgba(214, 132, 76, 0.3), rgba(132, 70, 32, 0.42));
+  border: 1px solid rgba(236, 162, 108, 0.82);
+  color: #ffc89c;
+  box-shadow: 0 0 14px rgba(214, 132, 76, 0.28);
+}
+
+.complete-score-totals {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.complete-score-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.complete-score-num {
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-light);
+}
+
+.complete-score-breakdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 7px 10px;
+  margin-bottom: 12px;
+  border-radius: 7px;
+  background: rgba(4, 14, 27, 0.7);
+  border: 1px solid rgba(212, 169, 98, 0.18);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.complete-score-breakdown strong {
+  color: var(--text-primary);
+}
+
+.level-card-score-chip {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #ffe299;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes score-delta-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.06);
+  }
+  100% {
+    opacity: 0.9;
+    transform: translateY(0) scale(1);
+  }
+}
