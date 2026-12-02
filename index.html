@@ -98,6 +98,17 @@
           <!-- Primary Navigation Buttons -->
           <nav class="menu-nav" aria-label="Primary Game Navigation">
             <button
+              id="btn-continue"
+              class="menu-btn menu-btn--primary is-hidden"
+              type="button"
+              data-action="continue"
+            >
+              <span class="btn-ornament" aria-hidden="true">➜</span>
+              <span id="btn-continue-label" class="btn-label">Continue Voyage</span>
+              <span class="btn-arrow" aria-hidden="true">›</span>
+            </button>
+
+            <button
               id="btn-play"
               class="menu-btn menu-btn--primary"
               type="button"
@@ -115,7 +126,7 @@
               data-action="levels"
             >
               <span class="btn-ornament" aria-hidden="true">⚑</span>
-              <span class="btn-label">Select Level</span>
+              <span class="btn-label">Level Selection</span>
               <span class="btn-arrow" aria-hidden="true">›</span>
             </button>
 
@@ -126,7 +137,18 @@
               data-action="instructions"
             >
               <span class="btn-ornament" aria-hidden="true">◈</span>
-              <span class="btn-label">Instructions</span>
+              <span class="btn-label">How to Play</span>
+              <span class="btn-arrow" aria-hidden="true">›</span>
+            </button>
+
+            <button
+              id="btn-new-game"
+              class="menu-btn"
+              type="button"
+              data-action="new-game"
+            >
+              <span class="btn-ornament" aria-hidden="true">↺</span>
+              <span class="btn-label">New Game</span>
               <span class="btn-arrow" aria-hidden="true">›</span>
             </button>
 
@@ -181,7 +203,8 @@
               </span>
               <div class="hud-meta">
                 <span class="hud-label">Level</span>
-                <strong id="hud-level-value" class="hud-value">03</strong>
+                <strong id="hud-level-value" class="hud-value">01</strong>
+                <span id="hud-mission-name" class="hud-mission-name">The First Voyage</span>
               </div>
             </div>
 
@@ -286,6 +309,15 @@
 
             <div class="hud-utility-btns">
               <button
+                id="hud-pause-btn"
+                class="hud-action-btn"
+                type="button"
+                aria-label="Pause Game (Escape)"
+                title="Pause Game (Esc)"
+              >
+                <span>Pause</span>
+              </button>
+              <button
                 id="hud-levels-btn"
                 class="hud-action-btn"
                 type="button"
@@ -314,6 +346,35 @@
               >
                 <span>Menu</span>
               </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Beginner-Friendly Interactive 11-Step Tutorial Coach Card -->
+        <div
+          id="hud-tutorial-guide"
+          class="hud-plaque hud-tutorial-guide is-hidden"
+          role="region"
+          aria-label="Interactive Beginner Tutorial"
+        >
+          <div class="tut-head">
+            <span id="tutorial-step-badge" class="tut-step-badge">Step 1 / 11</span>
+            <strong id="tutorial-step-title" class="tut-title">The Ocean Map &amp; Destination</strong>
+            <button id="btn-skip-tutorial" class="tut-skip-btn" type="button">
+              Skip Tutorial
+            </button>
+          </div>
+          <p id="tutorial-step-body" class="tut-body">
+            Your ship sails eastward from Port Calder toward Bellows Haven across charted lanes.
+          </p>
+          <div class="tut-footer">
+            <span id="tutorial-action-hint" class="tut-hint">
+              <span class="tut-arrow" aria-hidden="true">➜</span>
+              <span id="tutorial-hint-text">Look at the golden beacon on the right side of the chart.</span>
+            </span>
+            <div class="tut-nav-btns">
+              <button id="btn-tut-prev" class="tut-btn tut-btn--ghost" type="button">‹ Back</button>
+              <button id="btn-tut-next" class="tut-btn" type="button">Next ›</button>
             </div>
           </div>
         </div>
@@ -1036,17 +1097,28 @@
           >
             ✕
           </button>
-          <p class="panel-eyebrow">Voyage Campaign · Session Progress Saved</p>
+          <p class="panel-eyebrow">Voyage Campaign · Saved Automatically</p>
           <div class="level-select-header">
-            <h2 id="level-select-title" class="panel-title">Select Voyage Stage</h2>
-            <span id="level-session-summary" class="level-session-chip">1 / 3 Unlocked</span>
+            <h2 id="level-select-title" class="panel-title">Level Selection</h2>
+            <span id="level-session-summary" class="level-session-chip">1 / 5 Unlocked</span>
           </div>
 
-          <div id="level-cards-grid" class="level-cards-grid">
+          <div id="level-cards-grid" class="level-cards-grid level-cards-grid--five">
             <!-- Populated & synced dynamically by LevelProgressionSystem -->
           </div>
 
-          <div class="panel-actions">
+          <div class="achievements-strip" aria-label="Campaign Achievements">
+            <div class="achievements-strip-head">
+              <span class="hud-label">Expedition Achievements</span>
+              <span id="achievements-count-label" class="achievements-count">0 / 6 Unlocked</span>
+            </div>
+            <div id="level-achievements-strip" class="achievements-pills"></div>
+          </div>
+
+          <div class="panel-actions panel-actions--split">
+            <button id="btn-levels-new-game" class="panel-btn panel-btn--secondary" type="button">
+              New Game
+            </button>
             <button class="panel-btn" type="button" data-close-modal>Back</button>
           </div>
         </div>
@@ -1119,11 +1191,13 @@
                 <strong id="complete-stage-score" class="complete-score-num">0</strong>
               </div>
               <div class="complete-score-col">
-                <span class="credit-role">Total (3 Levels)</span>
+                <span class="credit-role">Total (5 Levels)</span>
                 <strong id="complete-total-score" class="complete-score-num">0</strong>
               </div>
             </div>
           </div>
+
+          <ul id="complete-objectives-list" class="complete-objectives-list"></ul>
 
           <div class="complete-score-breakdown">
             <span>Actions: <strong id="complete-pts-actions">+0</strong></span>
@@ -1263,7 +1337,189 @@
         </div>
       </div>
 
-      <!-- Instructions Modal -->
+      <!-- First-Time Welcome & Illustrated Overview Modal -->
+      <div
+        id="modal-welcome"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="welcome-title"
+      >
+        <div class="nautical-panel nautical-panel--wide">
+          <button
+            class="panel-close"
+            type="button"
+            data-close-modal
+            aria-label="Close Welcome Guide"
+          >
+            ✕
+          </button>
+          <p class="panel-eyebrow">Welcome Aboard, Captain</p>
+          <h2 id="welcome-title" class="panel-title">Compass Bellows — Your First Voyage</h2>
+          <p class="panel-body">
+            Sail across five cartographer sea stages by operating mechanical Bellows, storing compressed air, keeping ship hearths warm, and navigating safely around magnetic storms.
+          </p>
+
+          <div class="welcome-illustrations-grid">
+            <div class="welcome-card">
+              <svg class="welcome-svg" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                <circle cx="24" cy="24" r="18" stroke="#d4a962" stroke-width="2" fill="#071e36" />
+                <polygon points="24,10 28,24 24,21 20,24" fill="#e37b42" />
+                <polygon points="24,38 28,24 24,27 20,24" fill="#9eb3c9" />
+              </svg>
+              <strong>Compass &amp; Chart</strong>
+              <span>Follow the needle from Port Calder to the Harbor beacon.</span>
+            </div>
+            <div class="welcome-card">
+              <svg class="welcome-svg" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                <rect x="8" y="30" width="28" height="6" rx="2" fill="#b8883e" />
+                <polygon points="12,30 32,30 28,16 16,16" fill="#96562e" stroke="#f0cf8b" stroke-width="1.5" />
+                <path d="M6 22 H14" stroke="#7ee3ea" stroke-width="2.5" stroke-linecap="round" />
+              </svg>
+              <strong>Bellows &amp; Bladders</strong>
+              <span>Pump compressed air and store it in Bladders before heating.</span>
+            </div>
+            <div class="welcome-card">
+              <svg class="welcome-svg" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                <path d="M12 38 V22 C12 13, 36 13, 36 22 V38 Z" fill="#180a08" stroke="#d4a962" stroke-width="2" />
+                <path d="M17 36 C17 27, 23 23, 24 17 C26 23, 31 27, 31 36 Z" fill="#ff963c" />
+              </svg>
+              <strong>Linked Hearths</strong>
+              <span>Supply stored air to hold hearths inside green target bands.</span>
+            </div>
+            <div class="welcome-card">
+              <svg class="welcome-svg" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                <circle cx="24" cy="24" r="14" stroke="#cf8bff" stroke-width="2" stroke-dasharray="5 4" />
+                <path d="M26 13 L19 24 H25 L22 35 L30 22 H24 Z" fill="#ffd98e" />
+              </svg>
+              <strong>Cycles &amp; Storms</strong>
+              <span>Counter thermal shifts and switch routes around storms.</span>
+            </div>
+          </div>
+
+          <div class="controls-guide-box">
+            <span><strong>Move:</strong> WASD / Arrow Keys</span>
+            <span><strong>Interact / Pump:</strong> Spacebar or Click</span>
+            <span><strong>Pause:</strong> Escape</span>
+          </div>
+
+          <p class="welcome-first-mission">
+            <strong>First Mission (Level 1 — The First Voyage):</strong> Pump the Bellows Rig, fill your Port Bladder, warm the Core Forge, and sail to Harbor!
+          </p>
+
+          <div class="panel-actions panel-actions--split">
+            <button id="btn-welcome-skip" class="panel-btn panel-btn--secondary" type="button">
+              Skip Tutorial
+            </button>
+            <button id="btn-welcome-tutorial" class="panel-btn" type="button">
+              Start Guided Tutorial ›
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Menu Modal -->
+      <div
+        id="modal-pause"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pause-title"
+      >
+        <div class="nautical-panel">
+          <p id="pause-stage-eyebrow" class="panel-eyebrow">Voyage Paused · Timers Halted</p>
+          <h2 id="pause-title" class="panel-title">Game Paused</h2>
+          <p id="pause-stage-name" class="panel-body">Level 1: The First Voyage</p>
+
+          <div class="pause-actions-stack">
+            <button id="btn-pause-resume" class="panel-btn" type="button">Resume Voyage</button>
+            <button id="btn-pause-restart" class="panel-btn panel-btn--secondary" type="button">Restart Level</button>
+            <button id="btn-pause-howto" class="panel-btn panel-btn--secondary" type="button">How to Play</button>
+            <button id="btn-pause-tutorial" class="panel-btn panel-btn--secondary" type="button">Replay Tutorial</button>
+            <button id="btn-pause-settings" class="panel-btn panel-btn--secondary" type="button">Settings</button>
+            <button id="btn-pause-menu" class="panel-btn panel-btn--secondary" type="button">Main Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- New Game Confirmation Dialog -->
+      <div
+        id="modal-confirm-reset"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-reset-title"
+      >
+        <div class="nautical-panel">
+          <p class="panel-eyebrow">Reset Saved Progress</p>
+          <h2 id="confirm-reset-title" class="panel-title">Start New Game?</h2>
+          <p class="panel-body">
+            Starting a New Game will reset unlocked levels, high scores, and earned achievements saved in this browser.
+          </p>
+          <div class="panel-actions panel-actions--split">
+            <button id="btn-confirm-reset-no" class="panel-btn panel-btn--secondary" type="button">
+              Cancel
+            </button>
+            <button id="btn-confirm-reset-yes" class="panel-btn gameover-retry-btn" type="button">
+              Reset &amp; Start Level 1
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Special Level 5 Grand Expedition Final Victory Modal -->
+      <div
+        id="modal-final-victory"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="final-victory-title"
+      >
+        <div class="nautical-panel nautical-panel--wide victory-panel">
+          <div class="outcome-crest victory-crest" aria-hidden="true">♛</div>
+          <p class="panel-eyebrow">Expedition Complete · All 5 Stages Conquered</p>
+          <h2 id="final-victory-title" class="panel-title">Master of Compass Bellows!</h2>
+          <p class="panel-body">
+            You navigated the Grand Archipelago, mastered all three linked hearths, outmaneuvered changing declination storms, and brought the fleet safely into Grand Citadel Haven.
+          </p>
+
+          <div class="complete-score-hero">
+            <div class="complete-rating-wrap">
+              <span class="credit-role">Expedition Rank</span>
+              <span id="final-expedition-rating" class="complete-rating-badge is-gold">★ GOLD</span>
+            </div>
+            <div class="complete-score-totals">
+              <div class="complete-score-col">
+                <span class="credit-role">Level 5 Score</span>
+                <strong id="final-stage5-score" class="complete-score-num">0</strong>
+              </div>
+              <div class="complete-score-col">
+                <span class="credit-role">Grand Total (5 Levels)</span>
+                <strong id="final-grand-total-score" class="complete-score-num">0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="achievements-strip">
+            <div class="achievements-strip-head">
+              <span class="hud-label">Unlocked Achievements</span>
+              <span id="final-achievements-count" class="achievements-count">0 / 6</span>
+            </div>
+            <div id="final-achievements-list" class="achievements-pills"></div>
+          </div>
+
+          <div class="panel-actions panel-actions--split">
+            <button id="btn-final-main-menu" class="panel-btn panel-btn--secondary" type="button">
+              Main Menu
+            </button>
+            <button id="btn-final-level-select" class="panel-btn" type="button">
+              Play Any Stage ›
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- How to Play Modal -->
       <div
         id="modal-instructions"
         class="modal-overlay is-hidden"
@@ -1276,44 +1532,53 @@
             class="panel-close"
             type="button"
             data-close-modal
-            aria-label="Close Instructions"
+            aria-label="Close How to Play"
           >
             ✕
           </button>
           <p class="panel-eyebrow">Navigator's Manual</p>
-          <h2 id="instructions-title" class="panel-title">Instructions</h2>
+          <h2 id="instructions-title" class="panel-title">How to Play</h2>
 
           <ul class="instruction-list">
             <li>
               <span class="instruction-badge">01</span>
               <div>
-                <strong>Read the Compass Rose</strong>
-                <p>Track shifting wind bearings and keep your vessel aligned with safe sea lanes.</p>
+                <strong>Navigate &amp; Read the Compass</strong>
+                <p>Use <strong>WASD</strong> or <strong>Arrow Keys</strong> to steer toward the golden Harbor marker. Click the compass dial to ping your bearing.</p>
               </div>
             </li>
             <li>
               <span class="instruction-badge">02</span>
               <div>
-                <strong>Stoke the Bellows</strong>
-                <p>Channel wind gusts into your sails to build momentum across treacherous currents.</p>
+                <strong>Operate Bellows &amp; Air Bladders</strong>
+                <p>Click <strong>Operate Bellows</strong> (or press <strong>Space</strong>) to build Air Pressure, then click <strong>+Fill</strong> to store air in bladders.</p>
               </div>
             </li>
             <li>
               <span class="instruction-badge">03</span>
               <div>
-                <strong>Chart Unexplored Waters</strong>
-                <p>Navigate reefs, discover hidden islands, and reach distant harbor beacons.</p>
+                <strong>Stabilize Hearths &amp; Dodge Storms</strong>
+                <p>Click <strong>+Air</strong> on low hearths during Contraction cooling, watch Expansion heat, and switch routes (or click a sea lane) to avoid Declination Storms.</p>
               </div>
             </li>
           </ul>
 
-          <div class="panel-actions">
-            <button class="panel-btn" type="button" data-close-modal>Back to Menu</button>
+          <div class="controls-guide-box">
+            <span><strong>Esc:</strong> Pause</span>
+            <span><strong>Space:</strong> Bellows</span>
+            <span><strong>Mouse:</strong> Click Machines &amp; Routes</span>
+          </div>
+
+          <div class="panel-actions panel-actions--split">
+            <button id="btn-replay-tutorial" class="panel-btn panel-btn--secondary" type="button">
+              Replay Tutorial
+            </button>
+            <button class="panel-btn" type="button" data-close-modal>Back</button>
           </div>
         </div>
       </div>
 
-      <!-- Settings Modal (Sound ON / OFF) -->
+      <!-- Settings Modal (Music, SFX, Volume & Mute) -->
       <div
         id="modal-settings"
         class="modal-overlay is-hidden"
@@ -1334,42 +1599,56 @@
           <h2 id="settings-title" class="panel-title">Settings</h2>
 
           <div class="settings-list">
-            <div class="setting-row">
-              <div class="setting-info">
-                <strong>Background Music</strong>
-                <span>Enable or disable the atmospheric nautical soundtrack.</span>
+            <div class="setting-row setting-row--stack">
+              <div class="setting-row-top">
+                <div class="setting-info">
+                  <strong>Background Music</strong>
+                  <span>Control atmospheric nautical music playback and volume.</span>
+                </div>
+                <button
+                  id="settings-music-toggle"
+                  class="toggle-switch is-on"
+                  type="button"
+                  role="switch"
+                  aria-checked="true"
+                >
+                  <span class="toggle-track">
+                    <span class="toggle-thumb"></span>
+                  </span>
+                  <span id="settings-music-text" class="toggle-label">ON</span>
+                </button>
               </div>
-              <button
-                id="settings-music-toggle"
-                class="toggle-switch is-on"
-                type="button"
-                role="switch"
-                aria-checked="true"
-              >
-                <span class="toggle-track">
-                  <span class="toggle-thumb"></span>
-                </span>
-                <span id="settings-music-text" class="toggle-label">ON</span>
-              </button>
+              <div class="setting-volume-row">
+                <label class="hud-label" for="settings-music-volume">Music Volume</label>
+                <input id="settings-music-volume" class="volume-slider" type="range" min="0" max="100" value="45" />
+                <strong id="settings-music-vol-val" class="hud-stat-num">45%</strong>
+              </div>
             </div>
 
-            <div class="setting-row">
-              <div class="setting-info">
-                <strong>Sound Effects</strong>
-                <span>Enable or disable bellows, air transfer, forge, storm, and UI audio cues.</span>
+            <div class="setting-row setting-row--stack">
+              <div class="setting-row-top">
+                <div class="setting-info">
+                  <strong>Sound Effects</strong>
+                  <span>Control bellows, air transfer, forge, storm, and UI audio volume.</span>
+                </div>
+                <button
+                  id="settings-sound-toggle"
+                  class="toggle-switch is-on"
+                  type="button"
+                  role="switch"
+                  aria-checked="true"
+                >
+                  <span class="toggle-track">
+                    <span class="toggle-thumb"></span>
+                  </span>
+                  <span id="settings-sound-text" class="toggle-label">ON</span>
+                </button>
               </div>
-              <button
-                id="settings-sound-toggle"
-                class="toggle-switch is-on"
-                type="button"
-                role="switch"
-                aria-checked="true"
-              >
-                <span class="toggle-track">
-                  <span class="toggle-thumb"></span>
-                </span>
-                <span id="settings-sound-text" class="toggle-label">ON</span>
-              </button>
+              <div class="setting-volume-row">
+                <label class="hud-label" for="settings-sfx-volume">SFX Volume</label>
+                <input id="settings-sfx-volume" class="volume-slider" type="range" min="0" max="100" value="75" />
+                <strong id="settings-sfx-vol-val" class="hud-stat-num">75%</strong>
+              </div>
             </div>
 
             <div class="setting-row">

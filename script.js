@@ -20,6 +20,9 @@
       soundEnabled: "compassBellows.soundEnabled",
       musicEnabled: "compassBellows.musicEnabled",
       muted: "compassBellows.muted",
+      musicVolume: "compassBellows.musicVolume",
+      sfxVolume: "compassBellows.sfxVolume",
+      saveData: "compassBellows.saveData",
     },
     assetPaths: {
       images: "assets/images/",
@@ -65,6 +68,8 @@
       this.sfxEnabled = this.loadBoolPref(CONFIG.storageKeys.soundEnabled, true);
       this.musicEnabled = this.loadBoolPref(CONFIG.storageKeys.musicEnabled, true);
       this.muted = this.loadBoolPref(CONFIG.storageKeys.muted, false);
+      this.musicVolume = this.loadNumberPref(CONFIG.storageKeys.musicVolume, 0.55);
+      this.sfxVolume = this.loadNumberPref(CONFIG.storageKeys.sfxVolume, 0.75);
       this.audioCtx = null;
       this.assets = new Map();
       this.musicAudio = null;
@@ -83,6 +88,25 @@
 
     set enabled(val) {
       this.setSfxEnabled(Boolean(val));
+    }
+
+    loadNumberPref(key, fallback) {
+      try {
+        const raw = window.localStorage.getItem(key);
+        if (raw === null) return fallback;
+        const parsed = Number(raw);
+        return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    saveNumberPref(key, val) {
+      try {
+        window.localStorage.setItem(key, String(Math.max(0, Math.min(1, Number(val) || 0))));
+      } catch {
+        // ignore storage restrictions
+      }
     }
 
     loadBoolPref(key, fallback) {
@@ -162,9 +186,10 @@
       if (!this.musicAudio) {
         return;
       }
-      this.musicAudio.muted = !this.isMusicActive();
+      this.musicAudio.volume = Math.max(0, Math.min(1, 0.45 * this.musicVolume));
+      this.musicAudio.muted = !this.isMusicActive() || this.musicVolume <= 0;
 
-      if (this.isMusicActive()) {
+      if (this.isMusicActive() && this.musicVolume > 0) {
         if (!this.audioUnlocked) {
           return;
         }
@@ -184,6 +209,21 @@
         this.musicAudio.pause();
         this.musicPlaying = false;
       }
+    }
+
+    setMusicVolume(pctOrFraction) {
+      const val = Number(pctOrFraction) > 1 ? Number(pctOrFraction) / 100 : Number(pctOrFraction);
+      this.musicVolume = Math.max(0, Math.min(1, Number.isFinite(val) ? val : 0.55));
+      this.saveNumberPref(CONFIG.storageKeys.musicVolume, this.musicVolume);
+      this.syncMusicPlayback();
+      return this.musicVolume;
+    }
+
+    setSfxVolume(pctOrFraction) {
+      const val = Number(pctOrFraction) > 1 ? Number(pctOrFraction) / 100 : Number(pctOrFraction);
+      this.sfxVolume = Math.max(0, Math.min(1, Number.isFinite(val) ? val : 0.75));
+      this.saveNumberPref(CONFIG.storageKeys.sfxVolume, this.sfxVolume);
+      return this.sfxVolume;
     }
 
     setMusicEnabled(nextValue) {
@@ -282,9 +322,13 @@
       }
 
       const assetEl = this.assets.get(assetFile);
+      const scaledVol = Math.max(0, Math.min(1, volume * (this.sfxVolume / 0.75)));
+      if (scaledVol <= 0.0001) {
+        return false;
+      }
       if (assetEl && this.audioUnlocked) {
         try {
-          assetEl.volume = volume;
+          assetEl.volume = scaledVol;
           assetEl.currentTime = 0;
           this.activeCues.set(cueKey, assetEl);
           const p = assetEl.play();
@@ -304,7 +348,8 @@
     }
 
     playTone(frequency, duration, type = "sine", volume = 0.06, slideTo = null) {
-      if (!this.isSfxActive()) {
+      const scaledVol = Math.max(0, Math.min(0.4, volume * (this.sfxVolume / 0.75)));
+      if (!this.isSfxActive() || scaledVol <= 0.0001) {
         return;
       }
       const ctx = this.ensureContext();
@@ -323,7 +368,7 @@
       }
 
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(scaledVol, now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
       osc.connect(gain);
@@ -426,6 +471,8 @@
         musicEnabled: this.musicEnabled,
         sfxEnabled: this.sfxEnabled,
         muted: this.muted,
+        musicVolume: this.musicVolume,
+        sfxVolume: this.sfxVolume,
         musicActive: this.isMusicActive(),
         sfxActive: this.isSfxActive(),
         musicPlaying: this.musicPlaying,
@@ -473,6 +520,16 @@
       ];
 
       this.channelRadius = 40;
+      this.theme = {
+        inner: "#14496d",
+        mid: "#0c3052",
+        deep: "#071d36",
+        edge: "#04101e",
+        shelf: "rgba(36, 139, 148, 0.2)",
+      };
+      this.defaultPrimaryRoute = this.primaryRoute.map((p) => ({ ...p }));
+      this.defaultSecondaryRoute = this.secondaryRoute.map((p) => ({ ...p }));
+      this.defaultIslands = this.createIslands();
       this.routes = {
         southern: {
           id: "southern",
@@ -499,6 +556,7 @@
       this.showSecondaryRoute = true;
       this.checkpoints = [];
       this.wake = [];
+      this.specialBeacon = null;
 
       this.compassCenter = { x: 158, y: 558, radius: 82 };
       this.playerPos = { x: 186, y: 318 };
@@ -508,6 +566,72 @@
       this.showCornerRose = true;
       this.sightlinePulse = 0;
       this.staticChartCanvas = this.buildStaticChartLayer();
+    }
+
+    configureForLevel(levelConfig = {}) {
+      const themes = {
+        1: { inner: "#165075", mid: "#0d3559", deep: "#071f39", edge: "#041120", shelf: "rgba(56, 174, 178, 0.22)" },
+        2: { inner: "#14486c", mid: "#0c2e50", deep: "#071c34", edge: "#040f1d", shelf: "rgba(74, 152, 168, 0.22)" },
+        3: { inner: "#1a4668", mid: "#0e294a", deep: "#081730", edge: "#050d1c", shelf: "rgba(96, 134, 188, 0.22)" },
+        4: { inner: "#123f66", mid: "#0a2548", deep: "#06142c", edge: "#030a18", shelf: "rgba(116, 128, 198, 0.22)" },
+        5: { inner: "#163b64", mid: "#0b1f44", deep: "#061028", edge: "#030714", shelf: "rgba(212, 169, 98, 0.16)" },
+      };
+      this.theme = themes[levelConfig.id] || themes[1];
+
+      if (levelConfig.customRoutes) {
+        this.primaryRoute = levelConfig.customRoutes.southern.map((p) => ({ ...p }));
+        this.secondaryRoute = levelConfig.customRoutes.northern.map((p) => ({ ...p }));
+      } else {
+        this.primaryRoute = this.defaultPrimaryRoute.map((p) => ({ ...p }));
+        this.secondaryRoute = this.defaultSecondaryRoute.map((p) => ({ ...p }));
+      }
+
+      this.islands = Array.isArray(levelConfig.customIslands)
+        ? levelConfig.customIslands
+        : this.defaultIslands;
+
+      this.routes = {
+        southern: {
+          id: "southern",
+          name: "South Route",
+          points: this.primaryRoute,
+          curveOffsetY: 22,
+          sampled: this.sampleRoutePolyline(this.primaryRoute, 22, 24),
+        },
+        northern: {
+          id: "northern",
+          name: "North Route",
+          points: this.secondaryRoute,
+          curveOffsetY: -16,
+          sampled: this.sampleRoutePolyline(this.secondaryRoute, -16, 24),
+        },
+      };
+      this.sampledPrimaryRoute = this.routes.southern.sampled;
+      this.activeRouteId = "southern";
+      this.routeStates = { southern: { blocked: false }, northern: { blocked: false } };
+      this.declinationStorms = [];
+      this.wake = [];
+      this.specialBeacon = levelConfig.specialBeacon ? { ...levelConfig.specialBeacon, calibrated: false } : null;
+
+      const dest = this.primaryRoute[this.primaryRoute.length - 1];
+      this.setDestination(dest.x, dest.y, (dest.name || "DESTINATION").toUpperCase());
+      this.staticChartCanvas = this.buildStaticChartLayer();
+    }
+
+    getClickedRouteId(x, y) {
+      if (!this.showSecondaryRoute) return null;
+      const distToRoute = (samples) => {
+        let min = Infinity;
+        for (let i = 0; i < samples.length; i += 2) {
+          const d = Math.hypot(x - samples[i].x, y - samples[i].y);
+          if (d < min) min = d;
+        }
+        return min;
+      };
+      const dSouth = distToRoute(this.routes.southern.sampled.samples);
+      const dNorth = distToRoute(this.routes.northern.sampled.samples);
+      if (Math.min(dSouth, dNorth) > 46) return null;
+      return dSouth <= dNorth ? "southern" : "northern";
     }
 
     /**
@@ -906,6 +1030,25 @@
         ctx.restore();
       });
 
+      if (this.specialBeacon) {
+        const b = this.specialBeacon;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+        ctx.beginPath();
+        ctx.arc(0, 0, b.calibrated ? 20 : 22 + pulse * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = b.calibrated ? "rgba(116, 236, 178, 0.85)" : "rgba(255, 214, 108, 0.85)";
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash(b.calibrated ? [] : [5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = b.calibrated ? "#a8f7ce" : "#ffe6a2";
+        ctx.font = '700 10px "Segoe UI", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillText(b.calibrated ? "✓ CALIBRATED" : "★ COMPASS BEACON", 0, -28);
+        ctx.restore();
+      }
+
       ctx.restore();
     }
 
@@ -1008,17 +1151,17 @@
         this.height * 0.5,
         this.width * 0.74
       );
-      oceanGrad.addColorStop(0, "#14496d");
-      oceanGrad.addColorStop(0.42, "#0c3052");
-      oceanGrad.addColorStop(0.78, "#071d36");
-      oceanGrad.addColorStop(1, "#04101e");
+      oceanGrad.addColorStop(0, this.theme?.inner || "#14496d");
+      oceanGrad.addColorStop(0.42, this.theme?.mid || "#0c3052");
+      oceanGrad.addColorStop(0.78, this.theme?.deep || "#071d36");
+      oceanGrad.addColorStop(1, this.theme?.edge || "#04101e");
 
       ctx.fillStyle = oceanGrad;
       ctx.fillRect(0, 0, this.width, this.height);
 
       // Subtle teal sea-shelf glows near eastern & western archipelagos
       const tealWest = ctx.createRadialGradient(170, 260, 20, 170, 260, 240);
-      tealWest.addColorStop(0, "rgba(36, 139, 148, 0.2)");
+      tealWest.addColorStop(0, this.theme?.shelf || "rgba(36, 139, 148, 0.2)");
       tealWest.addColorStop(1, "rgba(36, 139, 148, 0)");
       ctx.fillStyle = tealWest;
       ctx.fillRect(0, 0, 440, 520);
@@ -1889,8 +2032,8 @@
     bellowsPumpCount: 0,
     usingStoredAir: false,
     airBladders: [
-      { id: "port", label: "Port Bladder", stored: 0, max: 100 },
-      { id: "starboard", label: "Stbd Bladder", stored: 0, max: 100 },
+      { id: "port", label: "Port Bladder", stored: 0, max: 100, active: true },
+      { id: "starboard", label: "Stbd Bladder", stored: 0, max: 100, active: true },
     ],
     selectedRoute: "southern",
     routes: {
@@ -1933,8 +2076,9 @@
         efficiency: 0,
         penalties: 0,
       },
-      levelBestScores: { 1: 0, 2: 0, 3: 0 },
+      levelBestScores: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
       levelRatings: {},
+      specialCalibrationDone: false,
     },
   });
 
@@ -2017,11 +2161,15 @@
       return { safeVal, safeMax, pct };
     }
 
-    setLevel(level) {
+    setLevel(level, missionName = "") {
       const safeLevel = Math.max(1, Math.round(Number(level) || 1));
       this.state.level = safeLevel;
       if (this.elements.levelValue) {
         this.elements.levelValue.textContent = String(safeLevel).padStart(2, "0");
+      }
+      const missionEl = document.getElementById("hud-mission-name");
+      if (missionEl && missionName) {
+        missionEl.textContent = missionName;
       }
       return safeLevel;
     }
@@ -3225,6 +3373,29 @@
       this.resourceManager = resourceManager;
     }
 
+    configureForLevel(levelConfig = {}) {
+      const activeIds = Array.isArray(levelConfig.activeBladders)
+        ? levelConfig.activeBladders
+        : ["port", "starboard"];
+      const cap = Math.max(40, Number(levelConfig.bladderCapacity) || 100);
+      const initialMap = levelConfig.initialBladderAir || {};
+
+      for (const bladder of this.gameState.airBladders) {
+        bladder.active = activeIds.includes(bladder.id);
+        bladder.max = cap;
+        bladder.stored = bladder.active
+          ? Math.max(0, Math.min(cap, Number(initialMap[bladder.id]) || 0))
+          : 0;
+        const ui = this.elements.bladders.get(bladder.id);
+        if (ui?.btn) {
+          ui.btn.disabled = !bladder.active;
+        }
+      }
+      this.fillTimers.clear();
+      this.manifoldTimer = 0;
+      this.syncUI();
+    }
+
     findBladder(bladderId) {
       return this.gameState.airBladders.find((b) => b.id === bladderId) || null;
     }
@@ -3235,7 +3406,7 @@
      */
     transferFromBellows(bladderId, requestedAmount = this.defaultTransferAmount) {
       const bladder = this.findBladder(bladderId);
-      if (!bladder) {
+      if (!bladder || bladder.active === false) {
         return { transferred: 0, reason: "invalid_bladder" };
       }
 
@@ -3323,6 +3494,7 @@
       let totalDrawn = 0;
 
       for (const bladder of this.gameState.airBladders) {
+        if (bladder.active === false) continue;
         if (remainingNeed <= 0) break;
         if (bladder.stored <= 0) continue;
 
@@ -3387,8 +3559,10 @@
       for (const bladder of this.gameState.airBladders) {
         const clampedStored = Math.max(0, Math.min(bladder.max, bladder.stored));
         bladder.stored = clampedStored;
-        totalStored += clampedStored;
-        totalMax += bladder.max;
+        if (bladder.active !== false) {
+          totalStored += clampedStored;
+          totalMax += bladder.max;
+        }
 
         const pct = Math.round((clampedStored / bladder.max) * 100);
         const isEmpty = pct <= 0;
@@ -3421,13 +3595,14 @@
     }
 
     getState() {
-      const totalStored = this.gameState.airBladders.reduce((acc, b) => acc + b.stored, 0);
-      const totalCapacity = this.gameState.airBladders.reduce((acc, b) => acc + b.max, 0);
+      const activeList = this.gameState.airBladders.filter((b) => b.active !== false);
+      const totalStored = activeList.reduce((acc, b) => acc + b.stored, 0);
+      const totalCapacity = activeList.reduce((acc, b) => acc + b.max, 0);
       return {
         totalStored,
         totalCapacity,
         totalPercentage: totalCapacity > 0 ? Math.round((totalStored / totalCapacity) * 100) : 0,
-        bladders: this.gameState.airBladders.map((b) => ({
+        bladders: activeList.map((b) => ({
           id: b.id,
           label: b.label,
           stored: b.stored,
@@ -4012,14 +4187,25 @@
       this.calmDuration = 3.2;
       this.calmTimer = this.calmDuration;
       this.catalogIndex = 0;
-      this.activeStorm = null;
+      this.activeStorms = [];
+      this.maxConcurrentStorms = 1;
       this.enabled = true;
 
       this.syncAll();
     }
 
+    get activeStorm() {
+      return this.activeStorms[0] || null;
+    }
+
+    set activeStorm(val) {
+      this.activeStorms = val ? [val] : [];
+    }
+
     configureForLevel(levelConfig = {}) {
       this.enabled = Boolean(levelConfig.stormsEnabled);
+      this.maxConcurrentStorms = Math.max(1, Number(levelConfig.maxConcurrentStorms) || 1);
+      this.calmDuration = Number(levelConfig.stormCalmDuration) || 3.2;
       this.catalogIndex = 0;
       this.gameState.selectedRoute = "southern";
       this.mapRenderer.showSecondaryRoute = this.enabled;
@@ -4027,32 +4213,45 @@
     }
 
     /**
-     * Spawn the next storm in warning state before activating its hazard blockade.
+     * Spawn a storm cell (supporting shifting concurrent storms without locking both sea routes).
      */
-    triggerStorm(indexOrId = this.catalogIndex, immediateActive = false) {
+    triggerStorm(indexOrId = this.catalogIndex, immediateActive = false, append = false) {
       let template = null;
       if (typeof indexOrId === "string") {
         template = this.stormCatalog.find((s) => s.id === indexOrId);
       } else {
-        const idx = ((Number(indexOrId) || 0) % this.stormCatalog.length + this.stormCatalog.length) % this.stormCatalog.length;
+        const idx =
+          ((Number(indexOrId) || 0) % this.stormCatalog.length + this.stormCatalog.length) %
+          this.stormCatalog.length;
         template = this.stormCatalog[idx];
       }
       if (!template) {
         return null;
       }
 
-      const spec = this.intensitySpecs[template.intensity] || this.intensitySpecs.Moderate;
-      const status = immediateActive ? "active" : "warning";
-      const duration = immediateActive ? spec.activeDuration : spec.warningDuration;
+      if (!append) {
+        this.activeStorms = [];
+      } else if (this.activeStorms.some((s) => s.id === template.id)) {
+        return null;
+      }
 
-      this.activeStorm = {
+      // Guard: never have both southern and northern routes actively blocked at the exact same instant
+      const otherActiveRoute = this.activeStorms.find((s) => s.status === "active")?.routeId;
+      const forceWarning = immediateActive && otherActiveRoute && otherActiveRoute !== template.routeId;
+
+      const spec = this.intensitySpecs[template.intensity] || this.intensitySpecs.Moderate;
+      const status = immediateActive && !forceWarning ? "active" : "warning";
+      const duration = status === "active" ? spec.activeDuration : spec.warningDuration;
+
+      const stormObj = {
         ...template,
         status,
         duration,
         remaining: duration,
-        progress: immediateActive ? 1 : 0,
+        progress: status === "active" ? 1 : 0,
         declinationDeg: spec.declinationDeg,
       };
+      this.activeStorms.push(stormObj);
 
       this.calmTimer = 0;
       this.syncAll();
@@ -4060,29 +4259,29 @@
       if (status === "warning") {
         this.sound.playWarning();
         this.airPressure.showMessage(
-          `Storm Warning: ${this.activeStorm.intensity} cell forming over ${this.activeStorm.zone}`
+          `Storm Warning: ${stormObj.intensity} cell forming over ${stormObj.zone}`
         );
       } else {
-        this.announceActiveStorm();
+        this.announceActiveStorm(stormObj);
       }
 
       return this.getState();
     }
 
-    announceActiveStorm() {
-      if (!this.activeStorm) return;
-      const blockedRoute = this.gameState.routes[this.activeStorm.routeId];
-      const altId = this.activeStorm.routeId === "southern" ? "northern" : "southern";
+    announceActiveStorm(storm = this.activeStorm) {
+      if (!storm) return;
+      const blockedRoute = this.gameState.routes[storm.routeId];
+      const altId = storm.routeId === "southern" ? "northern" : "southern";
       const altRoute = this.gameState.routes[altId];
 
       this.sound.playWarning();
       this.airPressure.showMessage(
-        `${this.activeStorm.intensity} Storm in ${this.activeStorm.zone} — ${blockedRoute.name} Blocked! Use ${altRoute.name}`
+        `${storm.intensity} Storm in ${storm.zone} — ${blockedRoute.name} Blocked! Use ${altRoute.name}`
       );
     }
 
     clearStorms() {
-      this.activeStorm = null;
+      this.activeStorms = [];
       this.calmTimer = this.calmDuration;
       this.syncAll();
     }
@@ -4115,8 +4314,13 @@
       this.sound.playClick();
       this.syncAll();
 
+      const altId = routeId === "southern" ? "northern" : "southern";
+      if (this.gameState.routes[altId]?.blocked && window.CompassBellows?.levels) {
+        window.CompassBellows.levels.unlockAchievement("storm_navigator");
+      }
+
       if (changed) {
-        this.airPressure.showMessage(`Course plotted: ${route.name} to Bellows Haven`);
+        this.airPressure.showMessage(`Course plotted: ${route.name} to Harbor`);
       }
       return true;
     }
@@ -4126,58 +4330,80 @@
         return;
       }
 
-      if (!this.activeStorm) {
+      if (this.activeStorms.length === 0) {
         this.calmTimer = Math.max(0, this.calmTimer - dt);
         if (this.calmTimer <= 0) {
-          this.triggerStorm(this.catalogIndex, false);
+          this.triggerStorm(this.catalogIndex, false, false);
+          if (this.maxConcurrentStorms > 1) {
+            this.catalogIndex = (this.catalogIndex + 1) % this.stormCatalog.length;
+          }
         }
         return;
       }
 
-      this.activeStorm.remaining = Math.max(0, this.activeStorm.remaining - dt);
-
-      if (this.activeStorm.status === "warning") {
-        this.activeStorm.progress =
-          this.activeStorm.duration > 0
-            ? 1 - this.activeStorm.remaining / this.activeStorm.duration
-            : 1;
-
-        if (this.activeStorm.remaining <= 0) {
-          const spec =
-            this.intensitySpecs[this.activeStorm.intensity] || this.intensitySpecs.Moderate;
-          this.activeStorm.status = "active";
-          this.activeStorm.duration = spec.activeDuration;
-          this.activeStorm.remaining = spec.activeDuration;
-          this.activeStorm.progress = 1;
-          this.syncAll();
-          this.announceActiveStorm();
-          return;
-        }
-      } else if (this.activeStorm.status === "active") {
-        if (this.activeStorm.remaining <= 0) {
-          const clearedZone = this.activeStorm.zone;
+      // Optionally spawn a second concurrent warning storm cell in Levels 4-5
+      if (this.maxConcurrentStorms > 1 && this.activeStorms.length < this.maxConcurrentStorms) {
+        const primary = this.activeStorms[0];
+        if (primary && primary.status === "active" && primary.remaining < 3.6) {
           this.catalogIndex = (this.catalogIndex + 1) % this.stormCatalog.length;
-          this.activeStorm = null;
-          this.calmTimer = this.calmDuration;
-          this.syncAll();
-          this.airPressure.showMessage(`${clearedZone} Declination Storm dissipated — Sea Lanes Clear`);
-          return;
+          this.triggerStorm(this.catalogIndex, false, true);
         }
+      }
+
+      const clearedZones = [];
+      for (let i = this.activeStorms.length - 1; i >= 0; i -= 1) {
+        const storm = this.activeStorms[i];
+        storm.remaining = Math.max(0, storm.remaining - dt);
+
+        if (storm.status === "warning") {
+          storm.progress = storm.duration > 0 ? 1 - storm.remaining / storm.duration : 1;
+          if (storm.remaining <= 0) {
+            const otherBlocked = this.activeStorms.some(
+              (other) => other !== storm && other.status === "active" && other.routeId !== storm.routeId
+            );
+            if (otherBlocked) {
+              // Hold at brink of activation briefly until opposite route clears
+              storm.remaining = 0.25;
+              storm.progress = 0.98;
+            } else {
+              const spec = this.intensitySpecs[storm.intensity] || this.intensitySpecs.Moderate;
+              storm.status = "active";
+              storm.duration = spec.activeDuration;
+              storm.remaining = spec.activeDuration;
+              storm.progress = 1;
+              this.announceActiveStorm(storm);
+            }
+          }
+        } else if (storm.status === "active" && storm.remaining <= 0) {
+          clearedZones.push(storm.zone);
+          this.activeStorms.splice(i, 1);
+          this.catalogIndex = (this.catalogIndex + 1) % this.stormCatalog.length;
+        }
+      }
+
+      if (this.activeStorms.length === 0) {
+        this.calmTimer = this.calmDuration;
+      }
+      if (clearedZones.length > 0 && this.activeStorms.length === 0) {
+        this.airPressure.showMessage(`${clearedZones[0]} Declination Storm dissipated — Sea Lanes Clear`);
       }
 
       this.syncAll();
     }
 
     syncAll() {
-      const storm = this.activeStorm;
-      const isWarning = storm?.status === "warning";
-      const isActive = storm?.status === "active";
+      const storms = this.activeStorms;
+      const activeList = storms.filter((s) => s.status === "active");
+      const warningList = storms.filter((s) => s.status === "warning");
+      const primary = activeList[0] || warningList[0] || null;
+      const isWarning = activeList.length === 0 && warningList.length > 0;
+      const isActive = activeList.length > 0;
 
-      this.gameState.routes.southern.blocked = Boolean(isActive && storm.routeId === "southern");
-      this.gameState.routes.northern.blocked = Boolean(isActive && storm.routeId === "northern");
-      this.gameState.storms = storm ? [{ ...storm }] : [];
+      this.gameState.routes.southern.blocked = activeList.some((s) => s.routeId === "southern");
+      this.gameState.routes.northern.blocked = activeList.some((s) => s.routeId === "northern");
+      this.gameState.storms = storms.map((s) => ({ ...s }));
       this.gameState.stormStatus = isActive ? "Active" : isWarning ? "Warning" : "Clear";
-      this.gameState.stormIntensity = storm ? storm.intensity : null;
+      this.gameState.stormIntensity = primary ? primary.intensity : null;
 
       this.mapRenderer.setDeclinationStorms(this.gameState.storms);
       this.mapRenderer.setRouteVisualState(this.gameState.selectedRoute, this.gameState.routes);
@@ -4188,10 +4414,15 @@
       const altId = selectedId === "southern" ? "northern" : "southern";
       const altRoute = this.gameState.routes[altId];
 
+      const totalDeflection = activeList.reduce(
+        (acc, s) => Math.max(acc, Number(s.declinationDeg) || 0),
+        0
+      );
+
       this.compass.setDeclinationState({
-        interferenceDeg: isActive ? storm.declinationDeg : 0,
+        interferenceDeg: totalDeflection,
         state: isActive ? "active" : isWarning ? "warning" : "clear",
-        intensity: storm ? storm.intensity : null,
+        intensity: primary ? primary.intensity : null,
         selectedRouteBlocked: Boolean(selectedRoute?.blocked),
         alternativeRouteName: !altRoute.blocked ? altRoute.name : null,
         selectedRouteName: selectedRoute.name,
@@ -4211,22 +4442,25 @@
         routeStatusNorthern,
       } = this.elements;
 
-      const storm = this.activeStorm;
-      const isWarning = storm?.status === "warning";
-      const isActive = storm?.status === "active";
+      const activeStorms = this.activeStorms.filter((s) => s.status === "active");
+      const warnStorms = this.activeStorms.filter((s) => s.status === "warning");
+      const storm = activeStorms[0] || warnStorms[0] || null;
+      const isWarning = activeStorms.length === 0 && warnStorms.length > 0;
+      const isActive = activeStorms.length > 0;
       const intensityLower = storm ? storm.intensity.toLowerCase() : "clear";
 
       if (bar) {
         bar.classList.toggle("is-clear", !storm);
         bar.classList.toggle("is-warning", Boolean(isWarning));
         bar.classList.toggle("is-active", Boolean(isActive));
-        bar.classList.toggle("is-severe", Boolean(isActive && storm.intensity === "Severe"));
+        bar.classList.toggle("is-severe", activeStorms.some((s) => s.intensity === "Severe"));
       }
 
       if (statusText) {
         if (isActive) {
           const secs = Math.ceil(storm.remaining);
-          statusText.textContent = `${storm.zone} Blocked (${secs}s)`;
+          const countTag = activeStorms.length > 1 ? ` · +${activeStorms.length - 1} Storm` : "";
+          statusText.textContent = `${storm.zone} Blocked (${secs}s)${countTag}`;
         } else if (isWarning) {
           const secs = Math.ceil(storm.remaining);
           statusText.textContent = `Storm Warning: ${storm.zone} (${secs}s)`;
@@ -4359,10 +4593,10 @@
     }
 
     getStoredTotals() {
-      const bladders = this.gameState.airBladders || [];
+      const bladders = (this.gameState.airBladders || []).filter((b) => b.active !== false);
       return {
         stored: bladders.reduce((sum, b) => sum + b.stored, 0),
-        max: bladders.reduce((sum, b) => sum + b.max, 0) || 200,
+        max: bladders.reduce((sum, b) => sum + b.max, 0) || 100,
       };
     }
 
@@ -4642,9 +4876,11 @@
       this.penaltyCooldowns = new Map();
 
       this.ratingThresholds = {
-        1: { gold: 450, silver: 280, parSeconds: 65 },
-        2: { gold: 650, silver: 420, parSeconds: 95 },
-        3: { gold: 750, silver: 480, parSeconds: 115 },
+        1: { gold: 450, silver: 280, parSeconds: 70 },
+        2: { gold: 560, silver: 360, parSeconds: 85 },
+        3: { gold: 660, silver: 430, parSeconds: 100 },
+        4: { gold: 760, silver: 490, parSeconds: 115 },
+        5: { gold: 900, silver: 580, parSeconds: 135 },
       };
 
       this.elements = {
@@ -4657,7 +4893,7 @@
       this.syncHUD(true);
     }
 
-    resetForLevel(levelId, savedScores = { 1: 0, 2: 0, 3: 0 }, savedRatings = {}) {
+    resetForLevel(levelId, savedScores = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, savedRatings = {}) {
       const scoring = this.gameState.scoring;
       scoring.stageScore = 0;
       scoring.breakdown = { actions: 0, objectives: 0, efficiency: 0, penalties: 0 };
@@ -4665,6 +4901,8 @@
         1: Number(savedScores[1]) || 0,
         2: Number(savedScores[2]) || 0,
         3: Number(savedScores[3]) || 0,
+        4: Number(savedScores[4]) || 0,
+        5: Number(savedScores[5]) || 0,
       };
       scoring.levelRatings = { ...savedRatings };
       scoring.totalScore = this.computeSavedTotal();
@@ -4686,14 +4924,18 @@
 
     computeSavedTotal() {
       const best = this.gameState.scoring.levelBestScores;
-      return (Number(best[1]) || 0) + (Number(best[2]) || 0) + (Number(best[3]) || 0);
+      let total = 0;
+      for (const id of [1, 2, 3, 4, 5]) {
+        total += Number(best[id]) || 0;
+      }
+      return total;
     }
 
     getLiveTotalScore() {
       const lvl = Number(this.activeLevelId || this.app.levels?.currentLevelId || 1);
       const best = this.gameState.scoring.levelBestScores;
       let total = 0;
-      for (const id of [1, 2, 3]) {
+      for (const id of [1, 2, 3, 4, 5]) {
         const saved = Number(best[id]) || 0;
         total += id === lvl ? Math.max(saved, this.gameState.scoring.stageScore) : saved;
       }
@@ -4914,173 +5156,520 @@
   const LEVEL_CONFIGS = [
     {
       id: 1,
-      name: "Basic Bellows Training",
-      difficulty: "Cadet",
+      name: "The First Voyage",
+      difficulty: "Easy",
       diffClass: "is-cadet",
       overview:
-        "Learn sea-lane navigation with the compass, pump compressed air with the Bellows Rig, fill your bladders, and heat the Core Forge.",
+        "Learn sea-lane navigation with the compass, reach ocean checkpoints, pump the Bellows Rig, store air in your Port Bladder, and heat the Core Forge.",
       instructions: [
         {
-          title: "Sail by the Compass",
-          body: "Use WASD or Arrow Keys to sail Port Calder -> Calder Shoal -> Meridian Buoy -> Bellows Haven.",
+          title: "Explore & Follow the Compass",
+          body: "Use WASD or Arrow Keys to sail from Port Calder past Calder Shoal and Meridian Buoy into Harbor.",
         },
         {
           title: "Pump & Store Compressed Air",
-          body: "Operate the Bellows Rig to build Air Pressure, then press +Fill to store air in your bladders.",
+          body: "Click Operate Bellows (or press Space) to build Air Pressure, then click +Fill to fill the Port Bladder.",
         },
         {
-          title: "Heat the Core Forge",
-          body: "Supply stored air (+Air) to raise Hearth II (Core) into 700–900°C before or upon docking.",
+          title: "Warm the Core Forge",
+          body: "Supply stored air (+Air) to keep Hearth II inside 700–900°C before docking at Harbor.",
         },
       ],
       objectivesSummary: [
-        "Sail through 3 training checkpoints to Bellows Haven",
-        "Operate Bellows & fill Air Bladder storage",
-        "Stabilize Core Forge (700–900°C)",
+        "Reach 3 checkpoints & dock at Bellows Haven",
+        "Operate Bellows & fill the Port Air Bladder",
+        "Hold Core Forge steady inside 700–900°C",
       ],
       multiHearth: false,
       activeHearthIds: ["core"],
-      initialHearthTemps: { aft: 680, core: 560, bow: 660 },
+      activeBladders: ["port"],
+      bladderCapacity: 100,
+      initialHearthTemps: { aft: 760, core: 640, bow: 760 },
       ambientCycleEnabled: false,
       stormsEnabled: false,
       southernWaypoints: ["Calder Shoal", "Meridian Buoy", "Bellows Haven"],
-      shipMaxSpeed: 160,
+      shipMaxSpeed: 162,
       objectiveHoldSeconds: 1.0,
-      forgeCoolRate: 3.5,
+      forgeCoolRate: 3.0,
       resourceProfile: {
         initialEnergy: 100,
-        initialAirPressure: 45,
+        initialAirPressure: 48,
         bellowsPumpEnergy: 4,
         bladderTransferEnergy: 1,
         hearthStokeEnergy: 1,
         hearthStokeAir: 10,
-        dynamoRechargeRate: 2.4,
+        dynamoRechargeRate: 2.5,
       },
     },
     {
       id: 2,
-      name: "Multiple Hearth Challenge",
-      difficulty: "Navigator",
+      name: "The Hearth Challenge",
+      difficulty: "Easy–Med",
       diffClass: "is-navigator",
       overview:
-        "Balance all three linked hearths across Expansion warming and Contraction cooling cycles while managing air pressure and machine energy.",
+        "Manage all three linked hearths (Aft, Core, Bow) using two limited air bladders while sailing through 5 archipelago checkpoints.",
       instructions: [
         {
-          title: "Maintain Three Linked Hearths",
-          body: "Keep Hearth I, Hearth II, and Hearth III simultaneously inside their target temperature bands.",
+          title: "Supply All Three Linked Hearths",
+          body: "Monitor Hearth I (Aft), Hearth II (Core), and Hearth III (Bow) and use +Air before any hearth cools out of range.",
         },
         {
-          title: "Counter Environmental Cycles",
-          body: "Watch the Expansion/Contraction phase timer—Contraction cools all hearths rapidly.",
+          title: "Manage Limited Air Bladders",
+          body: "Port and Starboard bladders hold 70 units each here—top up Compressed Air cleanly.",
         },
         {
-          title: "Navigate All 6 Sea Checkpoints",
-          body: "Budget Energy and Compressed Air carefully across the full Southern channel.",
+          title: "Stay Watchful on the HUD",
+          body: "Complete all 5 Southern sea checkpoints and hold all 3 hearths in target bands.",
         },
       ],
       objectivesSummary: [
-        "Stabilize all 3 linked hearths simultaneously",
-        "Adapt to Expansion & Contraction temperature cycles",
-        "Reach all 6 navigation checkpoints to Bellows Haven",
+        "Balance Hearth I, II, and III inside target ranges",
+        "Manage limited 70u Port & Starboard bladders",
+        "Reach 5 checkpoints & dock at Harbor",
       ],
       multiHearth: true,
       activeHearthIds: ["aft", "core", "bow"],
-      initialHearthTemps: { aft: 680, core: 540, bow: 660 },
+      activeBladders: ["port", "starboard"],
+      bladderCapacity: 70,
+      initialHearthTemps: { aft: 690, core: 610, bow: 685 },
+      ambientCycleEnabled: false,
+      stormsEnabled: false,
+      southernWaypoints: ["Calder Shoal", "Gale Sound", "Meridian Buoy", "Azure Channel", "Bellows Haven"],
+      shipMaxSpeed: 156,
+      objectiveHoldSeconds: 1.4,
+      forgeCoolRate: 4.6,
+      resourceProfile: {
+        initialEnergy: 92,
+        initialAirPressure: 44,
+        bellowsPumpEnergy: 5,
+        bladderTransferEnergy: 2,
+        hearthStokeEnergy: 2,
+        hearthStokeAir: 11,
+        dynamoRechargeRate: 1.9,
+      },
+    },
+    {
+      id: 3,
+      name: "The Temperature Mystery",
+      difficulty: "Medium",
+      diffClass: "is-navigator",
+      overview:
+        "Uncover the thermal tides! Alternate between Expansion warming and Contraction cooling phases across all 6 checkpoints with tighter resources.",
+      instructions: [
+        {
+          title: "Track Expansion & Contraction",
+          body: "Expansion warms all hearths gently; Contraction rapidly cools them. Stockpile bladder air before Contraction begins!",
+        },
+        {
+          title: "Hold All Three Hearths Stable",
+          body: "Heed thermal drift warnings on the HUD and prevent overheating or chillout.",
+        },
+        {
+          title: "Complete All 6 Sea Checkpoints",
+          body: "Monitor machine Energy and navigate every buoy safely to Bellows Haven.",
+        },
+      ],
+      objectivesSummary: [
+        "Survive Expansion & Contraction thermal cycles",
+        "Maintain all 3 linked hearths simultaneously",
+        "Clear all 6 checkpoints to Harbor",
+      ],
+      multiHearth: true,
+      activeHearthIds: ["aft", "core", "bow"],
+      activeBladders: ["port", "starboard"],
+      bladderCapacity: 90,
+      initialHearthTemps: { aft: 680, core: 590, bow: 670 },
       ambientCycleEnabled: true,
-      phaseDuration: 24,
-      hearthWarmDrift: 3.5,
-      hearthCoolDrift: -7.0,
+      phaseDuration: 22,
+      hearthWarmDrift: 3.8,
+      hearthCoolDrift: -7.2,
       stormsEnabled: false,
       southernWaypoints: null,
-      shipMaxSpeed: 152,
-      objectiveHoldSeconds: 1.5,
-      forgeCoolRate: 5.5,
+      shipMaxSpeed: 150,
+      objectiveHoldSeconds: 1.6,
+      forgeCoolRate: 5.2,
       resourceProfile: {
-        initialEnergy: 85,
+        initialEnergy: 88,
         initialAirPressure: 40,
         bellowsPumpEnergy: 6,
         bladderTransferEnergy: 2,
         hearthStokeEnergy: 2,
         hearthStokeAir: 12,
-        dynamoRechargeRate: 1.6,
+        dynamoRechargeRate: 1.7,
       },
     },
     {
-      id: 3,
-      name: "Declination Storm Challenge",
-      difficulty: "Master Captain",
+      id: 4,
+      name: "The Tempest Forge",
+      difficulty: "Hard",
       diffClass: "is-master",
       overview:
-        "Brave Mild, Moderate, and Severe declination storms that block sea lanes and deflect compass bearings while juggling all three hearths.",
+        "Shifting Declination Storms sweep across both lanes! Switch quickly between South and North routes while managing intense cycles and limited storage.",
       instructions: [
         {
-          title: "Heed Storm Warnings & Reroute",
-          body: "When a Declination Storm blocks South or North Route, switch to the clear alternative route.",
+          title: "Outmaneuver Shifting Storms",
+          body: "Watch Storm Warnings, click North Route / South Route (or directly click the chart lane) when a storm blocks your path.",
         },
         {
-          title: "Compensate for Compass Interference",
-          body: "Storms deflect the azimuth needle—follow the golden Destination Bug and chart beacons.",
+          title: "Compensate for Compass Deflection",
+          body: "Active storms tug the brass needle—trust the golden Destination Bug on the compass ring.",
         },
         {
-          title: "Master All Voyage Systems",
-          body: "Sustain all 3 hearths against faster cycles, manage strict resources, and dock at Bellows Haven.",
+          title: "Sustain 3 Hearths in High Seas",
+          body: "Bladders cap at 80u and Contraction hits harder—stoke proactively!",
         },
       ],
       objectivesSummary: [
-        "Survive dynamic Declination Storms & switch open routes",
-        "Maintain all 3 hearths under intense Expansion/Contraction swings",
-        "Manage compressed air, bladders & energy to reach Bellows Haven",
+        "Switch open routes around multiple shifting storms",
+        "Maintain all 3 hearths against steep cooling swings",
+        "Budget 80u bladders & Energy to Bellows Haven",
       ],
       multiHearth: true,
       activeHearthIds: ["aft", "core", "bow"],
-      initialHearthTemps: { aft: 670, core: 530, bow: 640 },
+      activeBladders: ["port", "starboard"],
+      bladderCapacity: 80,
+      initialHearthTemps: { aft: 675, core: 580, bow: 660 },
       ambientCycleEnabled: true,
       phaseDuration: 18,
       hearthWarmDrift: 4.2,
-      hearthCoolDrift: -8.2,
+      hearthCoolDrift: -8.0,
       stormsEnabled: true,
+      maxConcurrentStorms: 2,
+      stormCalmDuration: 2.6,
       southernWaypoints: null,
-      shipMaxSpeed: 142,
+      shipMaxSpeed: 146,
+      objectiveHoldSeconds: 1.8,
+      forgeCoolRate: 5.8,
+      resourceProfile: {
+        initialEnergy: 84,
+        initialAirPressure: 38,
+        bellowsPumpEnergy: 6,
+        bladderTransferEnergy: 2,
+        hearthStokeEnergy: 3,
+        hearthStokeAir: 13,
+        dynamoRechargeRate: 1.5,
+      },
+    },
+    {
+      id: 5,
+      name: "The Final Compass Expedition",
+      difficulty: "Expert",
+      diffClass: "is-expert",
+      overview:
+        "Chart the Grand Archipelago! Calibrate the Master Compass Beacon at Tempest Crown amidst fierce declination storms, thermal extremes, and dock at Bellows Citadel.",
+      instructions: [
+        {
+          title: "Calibrate the Master Compass Beacon",
+          body: "Sail through Tempest Crown in mid-ocean (or ping Compass near the golden ring) to align the Archipelago Beacon.",
+        },
+        {
+          title: "Master Dual Shifting Routes",
+          body: "Avoid concurrent Storm Cells across South and North routes while fighting 16s thermal cycles.",
+        },
+        {
+          title: "Reach Grand Citadel Haven",
+          body: "Hold all 3 linked hearths stable for 2.0s and anchor at Bellows Citadel to complete the Expedition!",
+        },
+      ],
+      objectivesSummary: [
+        "Calibrate Master Compass Beacon at Tempest Crown",
+        "Maintain all 3 hearths through 16s thermal extremes",
+        "Outsail concurrent storms to Bellows Citadel",
+      ],
+      multiHearth: true,
+      activeHearthIds: ["aft", "core", "bow"],
+      activeBladders: ["port", "starboard"],
+      bladderCapacity: 85,
+      initialHearthTemps: { aft: 670, core: 575, bow: 655 },
+      ambientCycleEnabled: true,
+      phaseDuration: 16,
+      hearthWarmDrift: 4.5,
+      hearthCoolDrift: -8.5,
+      stormsEnabled: true,
+      maxConcurrentStorms: 2,
+      stormCalmDuration: 2.2,
+      specialCalibrationRequired: true,
+      specialBeacon: { x: 645, y: 310, radius: 44, name: "Tempest Crown Beacon" },
+      customRoutes: {
+        southern: [
+          { x: 186, y: 318, name: "Port Calder" },
+          { x: 315, y: 455, name: "Obsidian Strait" },
+          { x: 485, y: 545, name: "Sunken Meridian" },
+          { x: 645, y: 310, name: "Tempest Crown" },
+          { x: 845, y: 495, name: "Beacon Sound" },
+          { x: 990, y: 350, name: "Citadel Approach" },
+          { x: 1110, y: 215, name: "Bellows Citadel" },
+        ],
+        northern: [
+          { x: 186, y: 318, name: "Port Calder" },
+          { x: 270, y: 185, name: "Frostwake Cay" },
+          { x: 455, y: 115, name: "Polar Drift" },
+          { x: 645, y: 310, name: "Tempest Crown" },
+          { x: 840, y: 120, name: "Starlight Narrows" },
+          { x: 1015, y: 155, name: "Crown Shoal" },
+          { x: 1110, y: 215, name: "Bellows Citadel" },
+        ],
+      },
+      customIslands: [
+        {
+          name: "Port Calder",
+          labelPos: { x: 154, y: 356 },
+          hasHills: true,
+          points: [[72, 282], [134, 254], [202, 268], [234, 312], [212, 356], [150, 372], [88, 352]],
+        },
+        {
+          name: "Tempest Spire",
+          labelPos: { x: 645, y: 392 },
+          hasHills: true,
+          points: [[612, 360], [648, 344], [682, 366], [670, 396], [622, 396]],
+        },
+        {
+          name: "Obsidian Atoll",
+          labelPos: { x: 398, y: 605 },
+          hasHills: false,
+          points: [[364, 570], [414, 558], [442, 588], [412, 616], [368, 598]],
+        },
+        {
+          name: "Bellows Citadel",
+          labelPos: { x: 1122, y: 162 },
+          hasHills: true,
+          points: [[1030, 146], [1088, 102], [1166, 102], [1220, 144], [1232, 202], [1192, 252], [1124, 264], [1052, 236]],
+        },
+      ],
+      southernWaypoints: null,
+      shipMaxSpeed: 145,
       objectiveHoldSeconds: 2.0,
       forgeCoolRate: 6.2,
       resourceProfile: {
-        initialEnergy: 80,
-        initialAirPressure: 35,
-        bellowsPumpEnergy: 7,
+        initialEnergy: 84,
+        initialAirPressure: 38,
+        bellowsPumpEnergy: 6,
         bladderTransferEnergy: 2,
         hearthStokeEnergy: 3,
-        hearthStokeAir: 14,
-        dynamoRechargeRate: 1.4,
+        hearthStokeAir: 13,
+        dynamoRechargeRate: 1.5,
       },
     },
   ];
 
-  const SESSION_PROGRESS_KEY = "compassBellows.sessionProgress";
+  const ACHIEVEMENT_DEFS = [
+    { id: "tutorial_grad", title: "Academy Graduate", desc: "Complete the 11-step Guided Tutorial" },
+    { id: "first_voyage", title: "First Sea Trial", desc: "Complete Level 1: The First Voyage" },
+    { id: "hearth_master", title: "Master of Hearths", desc: "Stabilize all 3 linked hearths together" },
+    { id: "storm_navigator", title: "Tempest Pathfinder", desc: "Reroute cleanly around a Declination Storm" },
+    { id: "gold_captain", title: "Gilded Mariner", desc: "Earn a Gold rating on any voyage" },
+    { id: "expedition_hero", title: "Grand Cartographer", desc: "Conquer all 5 stages & calibrate the Beacon" },
+  ];
 
   /**
-   * Three-Level Progression System.
-   * Orchestrates Level 1, 2, and 3 configurations, Level Selection, Pre-Level Briefing,
-   * Level Completion summary, progressive unlocking, and sessionStorage persistence.
+   * 11-Step Interactive Guided Tutorial Controller.
+   * Explains map, compass, ship movement, bellows rig, air pressure, bladders,
+   * forge supply, linked hearth bands, thermal cycles, storms, and checkpoints.
+   */
+  class TutorialSystem {
+    constructor(app) {
+      this.app = app;
+      this.active = false;
+      this.currentStep = 0;
+      this.focusedEl = null;
+
+      this.steps = [
+        {
+          title: "1. Ocean Map & Destination",
+          body: "This sea chart plots your voyage from Port Calder (west) to Bellows Haven (east). Golden markers show your harbor destination.",
+          hint: "View the glowing route on the sea chart, then press Next Step.",
+          focusId: "hud-progress-card",
+        },
+        {
+          title: "2. The Brass Compass",
+          body: "The rotating brass needle and Azimuth gauge track heading and distance. Click the Compass dial anytime to ping a glowing sightline!",
+          hint: "Try clicking the Compass Dial or press Next Step.",
+          focusId: "hud-compass-card",
+        },
+        {
+          title: "3. Move Your Ship (WASD / Arrows)",
+          body: "Steer across the sea route using Arrow Keys or W / A / S / D toward coastal buoys and Harbor.",
+          hint: "Hold any Arrow or WASD key briefly to test navigation!",
+          focusId: "hud-compass-card",
+          checkAuto: () => Math.hypot(this.app.player.pos.x - 186, this.app.player.pos.y - 318) > 18,
+        },
+        {
+          title: "4. Operate the Bellows Rig",
+          body: "Pump the mechanical Bellows Rig to compress air. Click 'Operate Bellows' (bottom-right) or press Spacebar.",
+          hint: "Click Operate Bellows or press Space once!",
+          focusId: "bellows-rig",
+          checkAuto: () => (this.app.gameState.bellowsPumpCount || 0) >= 1,
+        },
+        {
+          title: "5. Generate Compressed Air",
+          body: "Each Bellows pump boosts Air Pressure in the top bar (green meter) while spending a small bit of Machine Energy.",
+          hint: "Watch Air Pressure % rise cleanly when operating Bellows.",
+          focusId: "hud-air-card",
+        },
+        {
+          title: "6. Store Air in Air Bladders",
+          body: "Press '+Fill' on an Air Bladder to safely transfer compressed air from the rig into storage before sailing ahead.",
+          hint: "Click +Fill on Port Bladder to store air!",
+          focusId: "air-bladders",
+          checkAuto: () => (this.app.airBladders.getState().totalStored || 0) > 0 || (this.app.gameState.resources?.consumed?.storedAir || 0) > 0,
+        },
+        {
+          title: "7. Supply the Forge",
+          body: "Press '+Air' on Hearth II (Core) to burn stored bladder air and heat the forge burner.",
+          hint: "Click +Air on Core Forge to stoke the fire!",
+          focusId: "hearth-card-core",
+          checkAuto: () => (this.app.gameState.resources?.consumed?.storedAir || 0) > 0,
+        },
+        {
+          title: "8. Maintain Hearth Temperatures",
+          body: "Keep active Hearth(s) inside the glowing 700–900°C band. From Level 2 onward, you balance all 3 linked hearths together!",
+          hint: "Check both the Hearth card and the HUD Hearth Monitor.",
+          focusId: "linked-hearths",
+        },
+        {
+          title: "9. Expansion & Contraction Phases",
+          body: "Starting Level 3, environmental cycles shift between warming Expansion and cooling Contraction. Stockpile stored air before Contraction!",
+          hint: "Keep an eye on the Phase Timer at the top bar in Levels 3–5.",
+          focusId: "hud-objectives-card",
+        },
+        {
+          title: "10. Declination Storms & Routes",
+          body: "In Levels 4 & 5, red/amber Declination Storms warn early, deflect the compass, and block one lane—switch to North or South Route!",
+          hint: "Storm Warnings give you time to reroute safely.",
+          focusId: "hud-objectives-card",
+        },
+        {
+          title: "11. Checkpoints & Level Objectives",
+          body: "Sail through checkpoints, finish the Hearth & Resource goals shown at the top HUD, and dock at Harbor to earn Gold & unlock all 5 stages!",
+          hint: "Press Finish Tutorial to sail freely on Level 1!",
+          focusId: "hud-score-card",
+        },
+      ];
+
+      this.elements = {
+        panel: document.getElementById("hud-tutorial-guide"),
+        badge: document.getElementById("tutorial-step-badge"),
+        title: document.getElementById("tutorial-step-title"),
+        body: document.getElementById("tutorial-step-body"),
+        hint: document.getElementById("tutorial-hint-text"),
+        prevBtn: document.getElementById("btn-tut-prev"),
+        nextBtn: document.getElementById("btn-tut-next"),
+        skipBtn: document.getElementById("btn-skip-tutorial"),
+      };
+    }
+
+    start(startLevelOne = true) {
+      if (startLevelOne) {
+        this.app.levels.startLevel(1, { skipHintReset: true });
+      }
+      this.active = true;
+      this.currentStep = 0;
+      this.renderStep();
+    }
+
+    stop(completed = false) {
+      this.active = false;
+      this.clearFocus();
+      if (this.elements.panel) {
+        this.elements.panel.classList.add("is-hidden");
+      }
+      if (completed) {
+        this.app.levels.markTutorialCompleted();
+      }
+    }
+
+    clearFocus() {
+      if (this.focusedEl) {
+        this.focusedEl.classList.remove("is-tutorial-focus");
+        this.focusedEl = null;
+      }
+    }
+
+    renderStep() {
+      const step = this.steps[this.currentStep];
+      if (!step || !this.elements.panel) return;
+
+      this.elements.panel.classList.remove("is-hidden");
+      if (this.elements.badge) {
+        this.elements.badge.textContent = `Tutorial · Step ${this.currentStep + 1} / ${this.steps.length}`;
+      }
+      if (this.elements.title) this.elements.title.textContent = step.title;
+      if (this.elements.body) this.elements.body.textContent = step.body;
+      if (this.elements.hint) this.elements.hint.textContent = step.hint;
+
+      if (this.elements.prevBtn) {
+        this.elements.prevBtn.disabled = this.currentStep === 0;
+      }
+      if (this.elements.nextBtn) {
+        this.elements.nextBtn.textContent =
+          this.currentStep >= this.steps.length - 1 ? "Finish Tutorial ✓" : "Next Step ›";
+      }
+
+      this.clearFocus();
+      if (step.focusId) {
+        const target = document.getElementById(step.focusId);
+        if (target && target.offsetParent !== null) {
+          target.classList.add("is-tutorial-focus");
+          this.focusedEl = target;
+        }
+      }
+    }
+
+    nextStep() {
+      if (!this.active) return;
+      if (this.currentStep >= this.steps.length - 1) {
+        this.stop(true);
+        this.app.airPressure.showMessage("Tutorial Complete! Complete Level 1 objectives to advance.");
+        return;
+      }
+      this.currentStep += 1;
+      this.renderStep();
+    }
+
+    prevStep() {
+      if (!this.active || this.currentStep <= 0) return;
+      this.currentStep -= 1;
+      this.renderStep();
+    }
+
+    stepCheck() {
+      if (!this.active) return;
+      const step = this.steps[this.currentStep];
+      if (step && typeof step.checkAuto === "function" && step.checkAuto()) {
+        this.nextStep();
+      }
+    }
+  }
+
+  /**
+   * Five-Level Progression, localStorage Save, Achievements & Pause System.
    */
   class LevelProgressionSystem {
     constructor(app) {
       this.app = app;
       this.levels = LEVEL_CONFIGS;
-      this.sessionProgress = this.loadSessionProgress();
-      this.currentLevelId = this.sessionProgress.unlockedLevel;
+      this.saveData = this.loadSaveData();
+      // Back-compat alias kept for external checks
+      this.sessionProgress = this.saveData;
+      this.currentLevelId = this.saveData.unlockedLevel;
       this.pendingLevelId = this.currentLevelId;
       this.levelCompleted = false;
       this.levelEnded = null; // null | "won" | "lost"
       this.failureReason = "";
       this.harborReminded = false;
       this.resourceReminded = false;
+      this.beaconReminded = false;
       this.criticalResourceTimer = 0;
+      this.beginnerHintTimer = 0;
+      this.paused = false;
 
       this.elements = {
         hudRoot: document.getElementById("game-hud"),
         hudObjectives: document.getElementById("hud-level-objectives"),
         levelCardsGrid: document.getElementById("level-cards-grid"),
         sessionSummary: document.getElementById("level-session-summary"),
+        achievementsStrip: document.getElementById("level-achievements-strip"),
+        achievementsCount: document.getElementById("achievements-count-label"),
         briefingEyebrow: document.getElementById("briefing-eyebrow"),
         briefingTitle: document.getElementById("briefing-title"),
         briefingSubtitle: document.getElementById("briefing-subtitle"),
@@ -5091,6 +5680,7 @@
         completeTitle: document.getElementById("complete-title"),
         completeLevelName: document.getElementById("complete-level-name"),
         completeBanner: document.getElementById("complete-unlock-banner"),
+        completeObjectivesList: document.getElementById("complete-objectives-list"),
         ratingBadge: document.getElementById("complete-rating-badge"),
         stageScore: document.getElementById("complete-stage-score"),
         totalScore: document.getElementById("complete-total-score"),
@@ -5114,55 +5704,132 @@
         gameoverStatHearths: document.getElementById("gameover-stat-hearths"),
         retryLevelBtn: document.getElementById("btn-retry-level"),
         gameoverMainMenuBtn: document.getElementById("btn-gameover-main-menu"),
+        finalRating: document.getElementById("final-expedition-rating"),
+        finalStage5Score: document.getElementById("final-stage5-score"),
+        finalGrandTotalScore: document.getElementById("final-grand-total-score"),
+        finalAchievementsCount: document.getElementById("final-achievements-count"),
+        finalAchievementsList: document.getElementById("final-achievements-list"),
+        finalMainMenuBtn: document.getElementById("btn-final-main-menu"),
+        finalLevelSelectBtn: document.getElementById("btn-final-level-select"),
       };
 
       this.renderLevelSelect();
     }
 
-    loadSessionProgress() {
-      const fallback = {
+    createDefaultSaveData() {
+      return {
         unlockedLevel: 1,
         completedLevels: [],
-        levelScores: { 1: 0, 2: 0, 3: 0 },
+        levelScores: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
         levelRatings: {},
         totalScore: 0,
+        achievements: [],
+        welcomeSeen: false,
+        tutorialCompleted: false,
       };
+    }
+
+    loadSaveData() {
+      const fallback = this.createDefaultSaveData();
       try {
-        const raw = window.sessionStorage.getItem(SESSION_PROGRESS_KEY);
+        const raw = window.localStorage.getItem(CONFIG.storageKeys.saveData);
         if (!raw) return fallback;
         const parsed = JSON.parse(raw);
-        const unlocked = Math.max(1, Math.min(3, Number(parsed?.unlockedLevel) || 1));
+        const unlocked = Math.max(1, Math.min(5, Number(parsed?.unlockedLevel) || 1));
         const completed = Array.isArray(parsed?.completedLevels)
-          ? [...new Set(parsed.completedLevels.map(Number).filter((n) => n >= 1 && n <= 3))]
+          ? [...new Set(parsed.completedLevels.map(Number).filter((n) => n >= 1 && n <= 5))]
           : [];
         const levelScores = {
           1: Number(parsed?.levelScores?.[1]) || 0,
           2: Number(parsed?.levelScores?.[2]) || 0,
           3: Number(parsed?.levelScores?.[3]) || 0,
+          4: Number(parsed?.levelScores?.[4]) || 0,
+          5: Number(parsed?.levelScores?.[5]) || 0,
         };
         const levelRatings =
           parsed?.levelRatings && typeof parsed.levelRatings === "object"
             ? parsed.levelRatings
             : {};
-        const totalScore = levelScores[1] + levelScores[2] + levelScores[3];
+        const totalScore =
+          levelScores[1] + levelScores[2] + levelScores[3] + levelScores[4] + levelScores[5];
+        const achievements = Array.isArray(parsed?.achievements)
+          ? [...new Set(parsed.achievements.map(String))]
+          : [];
         return {
           unlockedLevel: unlocked,
           completedLevels: completed,
           levelScores,
           levelRatings,
           totalScore,
+          achievements,
+          welcomeSeen: Boolean(parsed?.welcomeSeen),
+          tutorialCompleted: Boolean(parsed?.tutorialCompleted),
         };
       } catch {
         return fallback;
       }
     }
 
-    saveSessionProgress() {
+    persistSaveData() {
+      this.saveData.totalScore = [1, 2, 3, 4, 5].reduce(
+        (acc, id) => acc + (Number(this.saveData.levelScores?.[id]) || 0),
+        0
+      );
       try {
-        window.sessionStorage.setItem(SESSION_PROGRESS_KEY, JSON.stringify(this.sessionProgress));
+        window.localStorage.setItem(CONFIG.storageKeys.saveData, JSON.stringify(this.saveData));
       } catch {
-        // ignore storage quota or restricted context
+        // ignore quota/restricted context
       }
+      this.app.syncMenuProgressUI?.();
+    }
+
+    resetSaveData() {
+      this.saveData = this.createDefaultSaveData();
+      this.saveData.welcomeSeen = true;
+      this.sessionProgress = this.saveData;
+      this.currentLevelId = 1;
+      this.pendingLevelId = 1;
+      this.persistSaveData();
+      this.renderLevelSelect();
+    }
+
+    markWelcomeSeen() {
+      this.saveData.welcomeSeen = true;
+      this.persistSaveData();
+    }
+
+    markTutorialCompleted() {
+      this.saveData.tutorialCompleted = true;
+      this.unlockAchievement("tutorial_grad");
+      this.persistSaveData();
+    }
+
+    unlockAchievement(id) {
+      if (!ACHIEVEMENT_DEFS.some((a) => a.id === id)) return false;
+      if (!this.saveData.achievements.includes(id)) {
+        this.saveData.achievements.push(id);
+        this.persistSaveData();
+        this.renderLevelSelect();
+        return true;
+      }
+      return false;
+    }
+
+    renderAchievementsInto(container, countEl) {
+      const unlockedSet = new Set(this.saveData.achievements || []);
+      if (countEl) {
+        countEl.textContent = `${unlockedSet.size} / ${ACHIEVEMENT_DEFS.length} Unlocked`;
+      }
+      if (!container) return;
+      container.innerHTML = ACHIEVEMENT_DEFS.map((ach) => {
+        const unlocked = unlockedSet.has(ach.id);
+        return `
+          <div class="achievement-pill ${unlocked ? "is-unlocked" : ""}">
+            <strong>${unlocked ? "★ " : "🔒 "}${ach.title}</strong>
+            <span>${ach.desc}</span>
+          </div>
+        `;
+      }).join("");
     }
 
     getLevelConfig(levelId) {
@@ -5170,76 +5837,77 @@
     }
 
     isUnlocked(levelId) {
-      return Number(levelId) <= this.sessionProgress.unlockedLevel;
+      return Number(levelId) <= this.saveData.unlockedLevel;
     }
 
     isCompleted(levelId) {
-      return this.sessionProgress.completedLevels.includes(Number(levelId));
+      return this.saveData.completedLevels.includes(Number(levelId));
     }
 
     renderLevelSelect() {
-      const { levelCardsGrid, sessionSummary } = this.elements;
-      const totalPts = this.sessionProgress.totalScore || 0;
+      const { levelCardsGrid, sessionSummary, achievementsStrip, achievementsCount } = this.elements;
+      const totalPts = this.saveData.totalScore || 0;
       if (sessionSummary) {
-        sessionSummary.textContent = `${this.sessionProgress.unlockedLevel} / ${this.levels.length} Unlocked · ${this.sessionProgress.completedLevels.length} Cleared · ${totalPts} pts`;
+        sessionSummary.textContent = `${this.saveData.unlockedLevel} / ${this.levels.length} Unlocked · ${this.saveData.completedLevels.length} Cleared · ${totalPts} pts`;
       }
-      if (!levelCardsGrid) return;
+      if (levelCardsGrid) {
+        levelCardsGrid.innerHTML = "";
+        this.levels.forEach((lvl) => {
+          const unlocked = this.isUnlocked(lvl.id);
+          const completed = this.isCompleted(lvl.id);
 
-      levelCardsGrid.innerHTML = "";
-      this.levels.forEach((lvl) => {
-        const unlocked = this.isUnlocked(lvl.id);
-        const completed = this.isCompleted(lvl.id);
+          const card = document.createElement("article");
+          card.className = `level-card ${unlocked ? "is-unlocked" : "is-locked"} ${completed ? "is-completed" : ""}`;
+          card.setAttribute("data-level-card", String(lvl.id));
 
-        const card = document.createElement("article");
-        card.className = `level-card ${unlocked ? "is-unlocked" : "is-locked"} ${completed ? "is-completed" : ""}`;
-        card.setAttribute("data-level-card", String(lvl.id));
+          const bestScore = Number(this.saveData.levelScores?.[lvl.id]) || 0;
+          const savedRating = this.saveData.levelRatings?.[lvl.id];
+          const stateLabel = completed
+            ? savedRating
+              ? `${savedRating} · ${bestScore}`
+              : "Completed ✓"
+            : unlocked
+              ? "Unlocked"
+              : "Locked";
+          const stateClass = completed ? "is-completed" : unlocked ? "is-unlocked" : "is-locked";
+          const btnLabel = completed ? "Replay" : unlocked ? "Play Stage" : "Locked";
+          const objectivesHtml = lvl.objectivesSummary.map((obj) => `<li>${obj}</li>`).join("");
 
-        const bestScore = Number(this.sessionProgress.levelScores?.[lvl.id]) || 0;
-        const savedRating = this.sessionProgress.levelRatings?.[lvl.id];
-        const stateLabel = completed
-          ? savedRating
-            ? `${savedRating} · ${bestScore}`
-            : "Completed ✓"
-          : unlocked
-            ? "Unlocked"
-            : "Locked";
-        const stateClass = completed ? "is-completed" : unlocked ? "is-unlocked" : "is-locked";
-        const btnLabel = completed ? "Replay" : unlocked ? "Play Stage" : "Locked";
-
-        const objectivesHtml = lvl.objectivesSummary.map((obj) => `<li>${obj}</li>`).join("");
-
-        card.innerHTML = `
-          <div>
-            <div class="level-card-top">
-              <span class="level-num-badge">Level 0${lvl.id}</span>
-              <span class="level-diff-badge ${lvl.diffClass}">${lvl.difficulty}</span>
+          card.innerHTML = `
+            <div>
+              <div class="level-card-top">
+                <span class="level-num-badge">Level 0${lvl.id}</span>
+                <span class="level-diff-badge ${lvl.diffClass}">${lvl.difficulty}</span>
+              </div>
+              <h3 class="level-card-title">${lvl.name}</h3>
+              <ul class="level-card-objectives">${objectivesHtml}</ul>
             </div>
-            <h3 class="level-card-title">${lvl.name}</h3>
-            <ul class="level-card-objectives">${objectivesHtml}</ul>
-          </div>
-          <div class="level-card-footer">
-            <span class="level-state-tag ${stateClass}">${stateLabel}</span>
-            <button
-              id="btn-select-level-${lvl.id}"
-              class="level-select-btn"
-              type="button"
-              data-select-level="${lvl.id}"
-              ${unlocked ? "" : "disabled"}
-            >${btnLabel}</button>
-          </div>
-        `;
-        levelCardsGrid.appendChild(card);
-      });
-
-      levelCardsGrid.querySelectorAll("[data-select-level]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const levelId = Number(btn.getAttribute("data-select-level"));
-          if (this.isUnlocked(levelId)) {
-            this.app.sound.playClick();
-            this.openBriefing(levelId, btn);
-          }
+            <div class="level-card-footer">
+              <span class="level-state-tag ${stateClass}">${stateLabel}</span>
+              <button
+                id="btn-select-level-${lvl.id}"
+                class="level-select-btn"
+                type="button"
+                data-select-level="${lvl.id}"
+                ${unlocked ? "" : "disabled"}
+              >${btnLabel}</button>
+            </div>
+          `;
+          levelCardsGrid.appendChild(card);
         });
-      });
+
+        levelCardsGrid.querySelectorAll("[data-select-level]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const levelId = Number(btn.getAttribute("data-select-level"));
+            if (this.isUnlocked(levelId)) {
+              this.app.sound.playClick();
+              this.openBriefing(levelId, btn);
+            }
+          });
+        });
+      }
+
+      this.renderAchievementsInto(achievementsStrip, achievementsCount);
     }
 
     openLevelSelect(opener = null) {
@@ -5247,7 +5915,7 @@
       this.app.openModal("levelSelect", opener);
     }
 
-    openBriefing(levelId = this.sessionProgress.unlockedLevel, opener = null) {
+    openBriefing(levelId = this.saveData.unlockedLevel, opener = null) {
       if (!this.isUnlocked(levelId)) {
         this.app.sound.playWarning();
         return false;
@@ -5285,6 +5953,7 @@
       return (
         this.app.state === GameState.HUD &&
         !this.app.activeModal &&
+        !this.paused &&
         this.levelEnded === null
       );
     }
@@ -5298,7 +5967,36 @@
       return pumped && managedStorage && hasEnergy;
     }
 
-    startLevel(levelId = this.pendingLevelId) {
+    isSpecialCalibrationDone() {
+      const cfg = this.getLevelConfig(this.currentLevelId);
+      if (!cfg.specialCalibrationRequired) return true;
+      return Boolean(this.app.gameState.scoring?.specialCalibrationDone);
+    }
+
+    calibrateSpecialBeacon() {
+      const cfg = this.getLevelConfig(this.currentLevelId);
+      if (!cfg.specialCalibrationRequired || this.isSpecialCalibrationDone()) {
+        return false;
+      }
+      this.app.gameState.scoring.specialCalibrationDone = true;
+      if (this.app.mapRenderer.specialBeacon) {
+        this.app.mapRenderer.specialBeacon.calibrated = true;
+      }
+      this.app.sound.playCheckpoint(false);
+      this.app.scoring?.awardOnce(
+        "specialBeacon:L5",
+        175,
+        "Master Compass Calibrated!",
+        "objectives"
+      );
+      this.app.airPressure.showMessage(
+        "Master Compass Calibrated at Tempest Crown! Hold 3 Hearths & dock at Citadel."
+      );
+      this.syncObjectivesHUD();
+      return true;
+    }
+
+    startLevel(levelId = this.pendingLevelId, options = {}) {
       if (!this.isUnlocked(levelId)) {
         return false;
       }
@@ -5308,31 +6006,45 @@
       this.pendingLevelId = cfg.id;
       this.levelCompleted = false;
       this.levelEnded = null;
+      this.paused = false;
       this.failureReason = "";
       this.harborReminded = false;
       this.resourceReminded = false;
+      this.beaconReminded = false;
       this.criticalResourceTimer = 0;
+      this.beginnerHintTimer = 0;
 
       if (this.elements.hudRoot) {
-        this.elements.hudRoot.classList.toggle("is-level-1", cfg.id === 1);
-        this.elements.hudRoot.classList.toggle("is-level-2", cfg.id === 2);
-        this.elements.hudRoot.classList.toggle("is-level-3", cfg.id === 3);
+        for (let i = 1; i <= 5; i += 1) {
+          this.elements.hudRoot.classList.toggle(`is-level-${i}`, cfg.id === i);
+        }
       }
 
-      this.app.hud.setLevel(cfg.id);
+      if (this.app.gameState.scoring) {
+        this.app.gameState.scoring.specialCalibrationDone = false;
+      }
+
+      this.app.hud.setLevel(cfg.id, cfg.name);
+      this.app.mapRenderer.configureForLevel(cfg);
       this.app.bellows.reset();
       this.app.airPressure.resetForLevel();
+      this.app.airBladders.configureForLevel(cfg);
       this.app.resources.configureForLevel(cfg);
       this.app.ambientCycle.configureForLevel(cfg);
       this.app.forge.configureForLevel(cfg);
       this.app.storms.configureForLevel(cfg);
       this.app.player.configureForLevel(cfg);
+
       if (this.app.scoring) {
         this.app.scoring.resetForLevel(
           cfg.id,
-          this.sessionProgress.levelScores,
-          this.sessionProgress.levelRatings
+          this.saveData.levelScores,
+          this.saveData.levelRatings
         );
+      }
+
+      if (!options.keepTutorial && this.app.tutorial?.active && cfg.id !== 1) {
+        this.app.tutorial.stop(false);
       }
 
       this.syncObjectivesHUD();
@@ -5348,6 +6060,7 @@
       const reachedCount = this.app.player.checkpoints.filter((c) => c.reached).length;
       const totalCp = this.app.player.checkpoints.length;
       const harborDone = this.app.player.isDestinationReached();
+      const beaconDone = this.isSpecialCalibrationDone();
 
       if (this.elements.hudObjectives) {
         const heatTag = cfg.multiHearth
@@ -5358,8 +6071,13 @@
             ? "Forge ✓"
             : "Forge";
         const resTag = resDone ? "Res ✓" : "Res";
+        const beaconTag = cfg.specialCalibrationRequired
+          ? beaconDone
+            ? " · Beacon ✓"
+            : " · Beacon ★"
+          : "";
         const navTag = harborDone ? "Harbor ✓" : `Buoys ${reachedCount}/${totalCp}`;
-        const nextText = `${heatTag} · ${resTag} · ${navTag}`;
+        const nextText = `${heatTag} · ${resTag}${beaconTag} · ${navTag}`;
         if (this.lastObjectivesText !== nextText) {
           this.lastObjectivesText = nextText;
           this.elements.hudObjectives.textContent = nextText;
@@ -5418,6 +6136,21 @@
         return;
       }
 
+      // Auto-calibrate Tempest Crown Beacon on Level 5 when sailing within beacon radius
+      const cfg = this.getLevelConfig(this.currentLevelId);
+      if (cfg.specialCalibrationRequired && cfg.specialBeacon && !this.isSpecialCalibrationDone()) {
+        const b = cfg.specialBeacon;
+        const dist = Math.hypot(this.app.player.pos.x - b.x, this.app.player.pos.y - b.y);
+        if (dist <= (b.radius || 44)) {
+          this.calibrateSpecialBeacon();
+        }
+      }
+
+      // Track live achievements during gameplay
+      if (cfg.multiHearth && this.app.gameState.heatingObjective?.completed) {
+        this.unlockAchievement("hearth_master");
+      }
+
       this.syncObjectivesHUD();
 
       if (this.evaluateLoseConditions(dt)) {
@@ -5427,14 +6160,34 @@
       const heatDone = Boolean(this.app.gameState.heatingObjective?.completed);
       const resDone = this.isResourceObjectiveDone();
       const harborDone = this.app.player.isDestinationReached();
+      const beaconDone = this.isSpecialCalibrationDone();
 
-      if (harborDone && !heatDone && !this.harborReminded) {
+      // Gentle beginner guidance in Level 1 when tutorial overlay isn't covering the screen
+      if (cfg.id === 1 && !this.app.tutorial?.active) {
+        this.beginnerHintTimer += dt;
+        if (this.beginnerHintTimer >= 6.0) {
+          this.beginnerHintTimer = 0;
+          if ((this.app.gameState.bellowsPumpCount || 0) === 0) {
+            this.app.airPressure.showMessage("Tip: Press Space or click Operate Bellows to compress air!");
+          } else if (this.app.resources.getStoredTotals().stored <= 0 && !resDone) {
+            this.app.airPressure.showMessage("Tip: Click +Fill on Port Bladder to store compressed air!");
+          } else if (!heatDone) {
+            this.app.airPressure.showMessage("Tip: Click +Air on Core Forge to raise temperature to 700–900°C!");
+          }
+        }
+      }
+
+      if (harborDone && !beaconDone && !this.beaconReminded) {
+        this.beaconReminded = true;
+        this.app.airPressure.showMessage(
+          "Tempest Crown Beacon not calibrated! Sail to the golden Beacon ring to align it."
+        );
+      } else if (harborDone && !heatDone && !this.harborReminded) {
         this.harborReminded = true;
-        const cfg = this.getLevelConfig(this.currentLevelId);
         this.app.airPressure.showMessage(
           cfg.multiHearth
-            ? "Docked at Bellows Haven! Stabilize all 3 Hearths to complete stage."
-            : "Docked at Bellows Haven! Heat Core Forge into range to finish training."
+            ? "Docked at Harbor! Stabilize all 3 Hearths inside target bands to win."
+            : "Docked at Harbor! Warm Core Forge into 700–900°C to finish training."
         );
       } else if (harborDone && heatDone && !resDone && !this.resourceReminded) {
         this.resourceReminded = true;
@@ -5443,7 +6196,7 @@
         );
       }
 
-      if (heatDone && resDone && harborDone) {
+      if (heatDone && resDone && harborDone && beaconDone) {
         this.completeCurrentLevel();
       }
     }
@@ -5454,6 +6207,7 @@
       }
       this.levelEnded = "won";
       this.levelCompleted = true;
+      this.paused = false;
       this.app.player.setActive(false);
 
       const cfg = this.getLevelConfig(this.currentLevelId);
@@ -5466,17 +6220,23 @@
             breakdown: { actions: 0, objectives: 0, efficiency: 0, penalties: 0 },
           };
 
-      if (!this.sessionProgress.completedLevels.includes(cfg.id)) {
-        this.sessionProgress.completedLevels.push(cfg.id);
+      if (!this.saveData.completedLevels.includes(cfg.id)) {
+        this.saveData.completedLevels.push(cfg.id);
       }
-      const prevUnlocked = this.sessionProgress.unlockedLevel;
-      if (cfg.id < 3) {
-        this.sessionProgress.unlockedLevel = Math.max(this.sessionProgress.unlockedLevel, cfg.id + 1);
+      const prevUnlocked = this.saveData.unlockedLevel;
+      if (cfg.id < this.levels.length) {
+        this.saveData.unlockedLevel = Math.max(this.saveData.unlockedLevel, cfg.id + 1);
       }
-      this.sessionProgress.levelScores = { ...this.app.gameState.scoring.levelBestScores };
-      this.sessionProgress.levelRatings = { ...this.app.gameState.scoring.levelRatings };
-      this.sessionProgress.totalScore = scoreSummary.totalScore;
-      this.saveSessionProgress();
+      this.saveData.levelScores = { ...this.app.gameState.scoring.levelBestScores };
+      this.saveData.levelRatings = { ...this.app.gameState.scoring.levelRatings };
+      this.saveData.totalScore = scoreSummary.totalScore;
+
+      if (cfg.id === 1) this.unlockAchievement("first_voyage");
+      if (cfg.multiHearth) this.unlockAchievement("hearth_master");
+      if (scoreSummary.rating === "Gold") this.unlockAchievement("gold_captain");
+      if (cfg.id === 5) this.unlockAchievement("expedition_hero");
+
+      this.persistSaveData();
       this.renderLevelSelect();
 
       const {
@@ -5484,6 +6244,7 @@
         completeTitle,
         completeLevelName,
         completeBanner,
+        completeObjectivesList,
         ratingBadge,
         stageScore,
         totalScore,
@@ -5496,7 +6257,27 @@
         statAir,
         statEnergy,
         nextLevelBtn,
+        finalRating,
+        finalStage5Score,
+        finalGrandTotalScore,
+        finalAchievementsCount,
+        finalAchievementsList,
       } = this.elements;
+
+      this.app.sound.playLevelComplete();
+
+      // Special Grand Final Victory screen upon conquering Level 5!
+      if (cfg.id === 5 && document.getElementById("modal-final-victory")) {
+        if (finalRating) {
+          finalRating.className = `complete-rating-badge is-${scoreSummary.rating.toLowerCase()}`;
+          finalRating.textContent = `★ ${scoreSummary.rating.toUpperCase()}`;
+        }
+        if (finalStage5Score) finalStage5Score.textContent = String(scoreSummary.stageScore);
+        if (finalGrandTotalScore) finalGrandTotalScore.textContent = String(scoreSummary.totalScore);
+        this.renderAchievementsInto(finalAchievementsList, finalAchievementsCount);
+        this.app.openModal("finalVictory");
+        return this.getState();
+      }
 
       if (ratingBadge) {
         const ratingLower = scoreSummary.rating.toLowerCase();
@@ -5520,16 +6301,16 @@
         completeLevelName.textContent = `Level ${cfg.id}: ${cfg.name}`;
       }
       if (completeBanner) {
-        if (cfg.id < 3) {
-          const nextCfg = this.getLevelConfig(cfg.id + 1);
-          completeBanner.textContent =
-            prevUnlocked < cfg.id + 1
-              ? `Unlocked: Level ${nextCfg.id} — ${nextCfg.name}!`
-              : `Next Stage Ready: Level ${nextCfg.id} — ${nextCfg.name}`;
-        } else {
-          completeBanner.textContent =
-            "All 3 Compass Bellows Stages Cleared — Master Navigator of the Archipelago!";
-        }
+        const nextCfg = this.getLevelConfig(cfg.id + 1);
+        completeBanner.textContent =
+          prevUnlocked < cfg.id + 1
+            ? `Unlocked: Level ${nextCfg.id} — ${nextCfg.name}!`
+            : `Next Stage Ready: Level ${nextCfg.id} — ${nextCfg.name}`;
+      }
+      if (completeObjectivesList) {
+        completeObjectivesList.innerHTML = cfg.objectivesSummary
+          .map((obj) => `<li>✓ ${obj}</li>`)
+          .join("");
       }
 
       const cpDone = this.app.player.checkpoints.filter((c) => c.reached).length;
@@ -5548,10 +6329,9 @@
       }
 
       if (nextLevelBtn) {
-        nextLevelBtn.style.display = cfg.id < 3 ? "" : "none";
+        nextLevelBtn.style.display = cfg.id < this.levels.length ? "" : "none";
       }
 
-      this.app.sound.playLevelComplete();
       this.app.openModal("levelComplete");
       return this.getState();
     }
@@ -5562,6 +6342,7 @@
       }
       this.levelEnded = "lost";
       this.levelCompleted = false;
+      this.paused = false;
       this.failureReason = reason;
       this.app.player.setActive(false);
 
@@ -5617,11 +6398,14 @@
         pendingLevelId: this.pendingLevelId,
         levelCompleted: this.levelCompleted,
         levelEnded: this.levelEnded,
+        paused: this.paused,
         failureReason: this.failureReason,
-        unlockedLevel: this.sessionProgress.unlockedLevel,
-        completedLevels: [...this.sessionProgress.completedLevels],
+        unlockedLevel: this.saveData.unlockedLevel,
+        completedLevels: [...this.saveData.completedLevels],
+        achievements: [...this.saveData.achievements],
         heatObjectiveDone: Boolean(this.app.gameState.heatingObjective?.completed),
         resourceObjectiveDone: this.isResourceObjectiveDone(),
+        beaconCalibrated: this.isSpecialCalibrationDone(),
         harborReached: this.app.player.isDestinationReached(),
       };
     }
@@ -5679,11 +6463,14 @@
       this.airBladders.setResourceManager(this.resources);
       this.forge.setResourceManager(this.resources);
       this.levels = new LevelProgressionSystem(this);
+      this.tutorial = new TutorialSystem(this);
       this.scoring.resetForLevel(
         this.levels.currentLevelId,
-        this.levels.sessionProgress.levelScores,
-        this.levels.sessionProgress.levelRatings
+        this.levels.saveData.levelScores,
+        this.levels.saveData.levelRatings
       );
+      this.pauseReturnPending = false;
+      this.syncMenuProgressUI();
 
       this.bellows.onPump((payload) => {
         if (payload?.operated) {
@@ -5771,9 +6558,13 @@
       const progressTrack = document.querySelector(".progress-track");
 
       const mainMenu = document.getElementById("main-menu");
+      const continueBtn = document.getElementById("btn-continue");
+      const continueLabel = document.getElementById("btn-continue-label");
       const playBtn = document.getElementById("btn-play");
       const levelSelectBtn = document.getElementById("btn-level-select");
       const instructionsBtn = document.getElementById("btn-instructions");
+      const newGameBtn = document.getElementById("btn-new-game");
+      const levelsNewGameBtn = document.getElementById("btn-levels-new-game");
       const settingsBtn = document.getElementById("btn-settings");
       const creditsBtn = document.getElementById("btn-credits");
 
@@ -5785,16 +6576,40 @@
       const settingsSoundText = document.getElementById("settings-sound-text");
       const settingsMuteToggle = document.getElementById("settings-mute-toggle");
       const settingsMuteText = document.getElementById("settings-mute-text");
+      const settingsMusicVolume = document.getElementById("settings-music-volume");
+      const settingsMusicVolVal = document.getElementById("settings-music-vol-val");
+      const settingsSfxVolume = document.getElementById("settings-sfx-volume");
+      const settingsSfxVolVal = document.getElementById("settings-sfx-vol-val");
+      const hudPauseBtn = document.getElementById("hud-pause-btn");
       const hudLevelsBtn = document.getElementById("hud-levels-btn");
       const hudSoundBtn = document.getElementById("hud-sound-btn");
       const hudSoundLabel = document.getElementById("hud-sound-label");
       const hudMenuBtn = document.getElementById("hud-menu-btn");
 
+      const welcomeSkipBtn = document.getElementById("btn-welcome-skip");
+      const welcomeTutorialBtn = document.getElementById("btn-welcome-tutorial");
+      const replayTutorialBtn = document.getElementById("btn-replay-tutorial");
+
+      const pauseStageName = document.getElementById("pause-stage-name");
+      const pauseResumeBtn = document.getElementById("btn-pause-resume");
+      const pauseRestartBtn = document.getElementById("btn-pause-restart");
+      const pauseHowtoBtn = document.getElementById("btn-pause-howto");
+      const pauseTutorialBtn = document.getElementById("btn-pause-tutorial");
+      const pauseSettingsBtn = document.getElementById("btn-pause-settings");
+      const pauseMenuBtn = document.getElementById("btn-pause-menu");
+
+      const confirmResetNoBtn = document.getElementById("btn-confirm-reset-no");
+      const confirmResetYesBtn = document.getElementById("btn-confirm-reset-yes");
+
       const modals = {
         play: document.getElementById("play-staging"),
+        welcome: document.getElementById("modal-welcome"),
+        pause: document.getElementById("modal-pause"),
+        confirmReset: document.getElementById("modal-confirm-reset"),
         levelSelect: document.getElementById("modal-level-select"),
         levelBriefing: document.getElementById("modal-level-briefing"),
         levelComplete: document.getElementById("modal-level-complete"),
+        finalVictory: document.getElementById("modal-final-victory"),
         gameOver: document.getElementById("modal-game-over"),
         instructions: document.getElementById("modal-instructions"),
         settings: document.getElementById("modal-settings"),
@@ -5814,9 +6629,13 @@
         progressFill,
         progressTrack,
         mainMenu,
+        continueBtn,
+        continueLabel,
         playBtn,
         levelSelectBtn,
         instructionsBtn,
+        newGameBtn,
+        levelsNewGameBtn,
         settingsBtn,
         creditsBtn,
         quickSoundBtn,
@@ -5827,10 +6646,27 @@
         settingsSoundText,
         settingsMuteToggle,
         settingsMuteText,
+        settingsMusicVolume,
+        settingsMusicVolVal,
+        settingsSfxVolume,
+        settingsSfxVolVal,
+        hudPauseBtn,
         hudLevelsBtn,
         hudSoundBtn,
         hudSoundLabel,
         hudMenuBtn,
+        welcomeSkipBtn,
+        welcomeTutorialBtn,
+        replayTutorialBtn,
+        pauseStageName,
+        pauseResumeBtn,
+        pauseRestartBtn,
+        pauseHowtoBtn,
+        pauseTutorialBtn,
+        pauseSettingsBtn,
+        pauseMenuBtn,
+        confirmResetNoBtn,
+        confirmResetYesBtn,
         modals,
       };
     }
@@ -5862,25 +6698,45 @@
      */
     bindEvents() {
       const {
+        canvas,
+        continueBtn,
         playBtn,
         levelSelectBtn,
         instructionsBtn,
+        newGameBtn,
+        levelsNewGameBtn,
         settingsBtn,
         creditsBtn,
         quickSoundBtn,
         settingsMusicToggle,
         settingsSoundToggle,
         settingsMuteToggle,
+        settingsMusicVolume,
+        settingsSfxVolume,
+        hudPauseBtn,
         hudLevelsBtn,
         hudSoundBtn,
         hudMenuBtn,
+        welcomeSkipBtn,
+        welcomeTutorialBtn,
+        replayTutorialBtn,
+        pauseResumeBtn,
+        pauseRestartBtn,
+        pauseHowtoBtn,
+        pauseTutorialBtn,
+        pauseSettingsBtn,
+        pauseMenuBtn,
+        confirmResetNoBtn,
+        confirmResetYesBtn,
         modals,
       } = this.elements;
 
       const menuButtons = [
+        continueBtn,
         playBtn,
         levelSelectBtn,
         instructionsBtn,
+        newGameBtn,
         settingsBtn,
         creditsBtn,
       ].filter(Boolean);
@@ -5888,10 +6744,17 @@
         btn.addEventListener("mouseenter", () => this.sound.playHover());
       });
 
+      if (continueBtn) {
+        continueBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.startLevel(this.levels.saveData.unlockedLevel);
+        });
+      }
+
       if (playBtn) {
         playBtn.addEventListener("click", () => {
           this.sound.playClick();
-          this.levels.openBriefing(this.levels.sessionProgress.unlockedLevel, playBtn);
+          this.levels.openBriefing(this.levels.saveData.unlockedLevel, playBtn);
         });
       }
 
@@ -5902,10 +6765,43 @@
         });
       }
 
+      const openNewGameConfirm = (opener) => {
+        this.sound.playClick();
+        this.openModal("confirmReset", opener);
+      };
+
+      if (newGameBtn) {
+        newGameBtn.addEventListener("click", () => openNewGameConfirm(newGameBtn));
+      }
+      if (levelsNewGameBtn) {
+        levelsNewGameBtn.addEventListener("click", () => openNewGameConfirm(levelsNewGameBtn));
+      }
+      if (confirmResetNoBtn) {
+        confirmResetNoBtn.addEventListener("click", () => {
+          this.sound.playClose();
+          this.closeActiveModal();
+        });
+      }
+      if (confirmResetYesBtn) {
+        confirmResetYesBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.resetSaveData();
+          this.closeActiveModal(false);
+          this.levels.openBriefing(1);
+        });
+      }
+
       if (hudLevelsBtn) {
         hudLevelsBtn.addEventListener("click", () => {
           this.sound.playClick();
           this.levels.openLevelSelect(hudLevelsBtn);
+        });
+      }
+
+      if (hudPauseBtn) {
+        hudPauseBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.togglePause(hudPauseBtn);
         });
       }
 
@@ -5918,6 +6814,8 @@
         completeMainMenuBtn,
         retryLevelBtn,
         gameoverMainMenuBtn,
+        finalMainMenuBtn,
+        finalLevelSelectBtn,
       } = this.levels.elements;
 
       if (startLevelBtn) {
@@ -5937,7 +6835,7 @@
       if (nextLevelBtn) {
         nextLevelBtn.addEventListener("click", () => {
           this.sound.playClick();
-          const nextId = Math.min(3, this.levels.currentLevelId + 1);
+          const nextId = Math.min(this.levels.levels.length, this.levels.currentLevelId + 1);
           this.levels.openBriefing(nextId, nextLevelBtn);
         });
       }
@@ -5974,6 +6872,109 @@
         gameoverMainMenuBtn.addEventListener("click", () => {
           this.sound.playClose();
           this.returnToMenu();
+        });
+      }
+
+      if (finalMainMenuBtn) {
+        finalMainMenuBtn.addEventListener("click", () => {
+          this.sound.playClose();
+          this.returnToMenu();
+        });
+      }
+
+      if (finalLevelSelectBtn) {
+        finalLevelSelectBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.openLevelSelect(finalLevelSelectBtn);
+        });
+      }
+
+      if (welcomeSkipBtn) {
+        welcomeSkipBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.markWelcomeSeen();
+          this.closeActiveModal();
+        });
+      }
+
+      if (welcomeTutorialBtn) {
+        welcomeTutorialBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.markWelcomeSeen();
+          this.closeActiveModal(false);
+          this.tutorial.start(true);
+        });
+      }
+
+      if (replayTutorialBtn) {
+        replayTutorialBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.pauseReturnPending = false;
+          this.closeActiveModal(false);
+          this.tutorial.start(true);
+        });
+      }
+
+      if (pauseResumeBtn) {
+        pauseResumeBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.resumePause();
+        });
+      }
+      if (pauseRestartBtn) {
+        pauseRestartBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.pauseReturnPending = false;
+          this.levels.startLevel(this.levels.currentLevelId);
+        });
+      }
+      if (pauseHowtoBtn) {
+        pauseHowtoBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.pauseReturnPending = true;
+          this.openModal("instructions", pauseHowtoBtn);
+        });
+      }
+      if (pauseTutorialBtn) {
+        pauseTutorialBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.pauseReturnPending = false;
+          this.closeActiveModal(false);
+          this.tutorial.start(this.levels.currentLevelId !== 1);
+        });
+      }
+      if (pauseSettingsBtn) {
+        pauseSettingsBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.pauseReturnPending = true;
+          this.openModal("settings", pauseSettingsBtn);
+        });
+      }
+      if (pauseMenuBtn) {
+        pauseMenuBtn.addEventListener("click", () => {
+          this.sound.playClose();
+          this.pauseReturnPending = false;
+          this.returnToMenu();
+        });
+      }
+
+      const tutEls = this.tutorial.elements;
+      if (tutEls.prevBtn) {
+        tutEls.prevBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.tutorial.prevStep();
+        });
+      }
+      if (tutEls.nextBtn) {
+        tutEls.nextBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.tutorial.nextStep();
+        });
+      }
+      if (tutEls.skipBtn) {
+        tutEls.skipBtn.addEventListener("click", () => {
+          this.sound.playClose();
+          this.tutorial.stop(false);
         });
       }
 
@@ -6016,17 +7017,30 @@
       if (quickSoundBtn) {
         quickSoundBtn.addEventListener("click", handleMuteToggle);
       }
-
       if (settingsMusicToggle) {
         settingsMusicToggle.addEventListener("click", handleMusicToggle);
       }
-
       if (settingsSoundToggle) {
         settingsSoundToggle.addEventListener("click", handleSfxToggle);
       }
-
       if (settingsMuteToggle) {
         settingsMuteToggle.addEventListener("click", handleMuteToggle);
+      }
+      if (settingsMusicVolume) {
+        const updateMusVol = () => {
+          this.sound.setMusicVolume(settingsMusicVolume.value);
+          this.syncSoundUI();
+        };
+        settingsMusicVolume.addEventListener("input", updateMusVol);
+        settingsMusicVolume.addEventListener("change", updateMusVol);
+      }
+      if (settingsSfxVolume) {
+        const updateSfxVol = () => {
+          this.sound.setSfxVolume(settingsSfxVolume.value);
+          this.syncSoundUI();
+        };
+        settingsSfxVolume.addEventListener("input", updateSfxVol);
+        settingsSfxVolume.addEventListener("change", updateSfxVol);
       }
 
       if (hudSoundBtn) {
@@ -6045,6 +7059,42 @@
         compassDialBtn.addEventListener("click", () => {
           this.sound.playClick();
           this.compass.ping();
+          const cfg = this.levels.getLevelConfig(this.levels.currentLevelId);
+          if (cfg.specialCalibrationRequired && cfg.specialBeacon) {
+            const dist = Math.hypot(
+              this.player.pos.x - cfg.specialBeacon.x,
+              this.player.pos.y - cfg.specialBeacon.y
+            );
+            if (dist <= 90) {
+              this.levels.calibrateSpecialBeacon();
+            }
+          }
+        });
+      }
+
+      // Click directly on ocean chart to select North/South sea lanes or Beacon
+      if (canvas) {
+        canvas.addEventListener("click", (event) => {
+          if (!this.levels.isGameplayActive()) return;
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          const logicalX = ((event.clientX - rect.left) / rect.width) * CONFIG.logicalWidth;
+          const logicalY = ((event.clientY - rect.top) / rect.height) * CONFIG.logicalHeight;
+
+          const cfg = this.levels.getLevelConfig(this.levels.currentLevelId);
+          if (cfg.specialCalibrationRequired && cfg.specialBeacon) {
+            const distToBeacon = Math.hypot(logicalX - cfg.specialBeacon.x, logicalY - cfg.specialBeacon.y);
+            const shipToBeacon = Math.hypot(this.player.pos.x - cfg.specialBeacon.x, this.player.pos.y - cfg.specialBeacon.y);
+            if (distToBeacon <= 54 && shipToBeacon <= 90) {
+              this.levels.calibrateSpecialBeacon();
+              return;
+            }
+          }
+
+          const routeId = this.mapRenderer.getClickedRouteId(logicalX, logicalY);
+          if (routeId) {
+            this.storms.selectRoute(routeId);
+          }
         });
       }
 
@@ -6080,16 +7130,24 @@
         });
       });
 
-      // Close modal buttons & backdrop click (keep Victory & Game Over screens locked to explicit actions)
+      // Close modal buttons & backdrop click
       Object.entries(modals).forEach(([key, modalEl]) => {
         if (!modalEl) return;
 
         modalEl.addEventListener("click", (event) => {
-          const isOutcomeModal = key === "levelComplete" || key === "gameOver";
+          const isLockedOutcome =
+            key === "levelComplete" ||
+            key === "gameOver" ||
+            key === "finalVictory" ||
+            key === "pause" ||
+            key === "confirmReset";
           if (
-            (!isOutcomeModal && event.target === modalEl) ||
+            (!isLockedOutcome && event.target === modalEl) ||
             event.target.closest("[data-close-modal]")
           ) {
+            if (key === "welcome") {
+              this.levels.markWelcomeSeen();
+            }
             this.sound.playClose();
             this.closeActiveModal();
           }
@@ -6098,13 +7156,66 @@
     }
 
     /**
-     * Synchronize Sound ON/OFF UI between Settings toggle, Quick Sound pill, and HUD control.
+     * Synchronize Main Menu Continue/Progress indicators from localStorage saveData.
+     */
+    syncMenuProgressUI() {
+      const { continueBtn, continueLabel } = this.elements;
+      if (!continueBtn || !this.levels) return;
+
+      const save = this.levels.saveData;
+      const hasProgress =
+        save.welcomeSeen ||
+        save.unlockedLevel > 1 ||
+        save.completedLevels.length > 0 ||
+        save.totalScore > 0;
+
+      continueBtn.classList.toggle("is-hidden", !hasProgress);
+      if (continueLabel) {
+        continueLabel.textContent = `Continue (Lv 0${save.unlockedLevel})`;
+      }
+    }
+
+    openPause(opener = null) {
+      if (this.state !== GameState.HUD || this.levels.levelEnded) {
+        return;
+      }
+      this.levels.paused = true;
+      this.player.setActive(false);
+      const cfg = this.levels.getLevelConfig(this.levels.currentLevelId);
+      if (this.elements.pauseStageName) {
+        this.elements.pauseStageName.textContent = `Level ${cfg.id}: ${cfg.name}`;
+      }
+      this.openModal("pause", opener);
+    }
+
+    resumePause() {
+      if (!this.levels.paused) return;
+      this.levels.paused = false;
+      this.pauseReturnPending = false;
+      this.closeActiveModal(false);
+      if (this.state === GameState.HUD && this.levels.levelEnded === null) {
+        this.player.setActive(true);
+      }
+    }
+
+    togglePause(opener = null) {
+      if (this.levels.paused && this.activeModal === this.elements.modals.pause) {
+        this.resumePause();
+      } else {
+        this.openPause(opener);
+      }
+    }
+
+    /**
+     * Synchronize Sound ON/OFF and Volume sliders across Settings, Menu, and HUD.
      */
     syncSoundUI() {
       const sfxOn = this.sound.sfxEnabled;
       const musicOn = this.sound.musicEnabled;
       const isMuted = this.sound.muted;
       const masterActive = !isMuted && (sfxOn || musicOn);
+      const musicPct = Math.round((this.sound.musicVolume ?? 0.55) * 100);
+      const sfxPct = Math.round((this.sound.sfxVolume ?? 0.75) * 100);
 
       const {
         quickSoundBtn,
@@ -6115,6 +7226,10 @@
         settingsSoundText,
         settingsMuteToggle,
         settingsMuteText,
+        settingsMusicVolume,
+        settingsMusicVolVal,
+        settingsSfxVolume,
+        settingsSfxVolVal,
         hudSoundBtn,
         hudSoundLabel,
       } = this.elements;
@@ -6147,6 +7262,18 @@
       if (settingsMuteText) {
         settingsMuteText.textContent = isMuted ? "MUTED" : "UNMUTED";
       }
+      if (settingsMusicVolume && Number(settingsMusicVolume.value) !== musicPct) {
+        settingsMusicVolume.value = String(musicPct);
+      }
+      if (settingsMusicVolVal) {
+        settingsMusicVolVal.textContent = `${musicPct}%`;
+      }
+      if (settingsSfxVolume && Number(settingsSfxVolume.value) !== sfxPct) {
+        settingsSfxVolume.value = String(sfxPct);
+      }
+      if (settingsSfxVolVal) {
+        settingsSfxVolVal.textContent = `${sfxPct}%`;
+      }
       if (hudSoundBtn) {
         hudSoundBtn.classList.toggle("is-muted", !masterActive);
         hudSoundBtn.setAttribute("aria-pressed", String(isMuted));
@@ -6173,6 +7300,9 @@
      * Return from the Player HUD view back to the Main Menu.
      */
     returnToMenu() {
+      this.levels.paused = false;
+      this.pauseReturnPending = false;
+      this.tutorial?.stop(false);
       this.closeActiveModal(false);
       this.player.setActive(false);
       this.player.hideBanner();
@@ -6181,6 +7311,7 @@
       this.mapRenderer.showCornerRose = true;
       this.state = GameState.MENU;
       this.elements.mainMenu.classList.remove("is-hidden");
+      this.syncMenuProgressUI();
       if (this.elements.playBtn) {
         this.elements.playBtn.focus();
       }
@@ -6217,8 +7348,19 @@
         return;
       }
 
+      const closedModal = this.activeModal;
       this.activeModal.classList.add("is-hidden");
       this.activeModal = null;
+
+      if (
+        this.pauseReturnPending &&
+        this.levels.paused &&
+        closedModal !== this.elements.modals.pause
+      ) {
+        this.pauseReturnPending = false;
+        this.openPause();
+        return;
+      }
 
       if (restoreFocus && this.lastOpener && typeof this.lastOpener.focus === "function") {
         this.lastOpener.focus();
@@ -6232,12 +7374,26 @@
           if (this.levels.levelEnded) {
             return;
           }
+          if (this.activeModal === this.elements.modals.pause) {
+            this.sound.playClose();
+            this.resumePause();
+            return;
+          }
+          if (this.activeModal === this.elements.modals.welcome) {
+            this.levels.markWelcomeSeen();
+          }
           this.sound.playClose();
           this.closeActiveModal();
         } else if (this.state === GameState.HUD) {
           this.sound.playClose();
-          this.returnToMenu();
+          this.togglePause();
         }
+        return;
+      }
+
+      if (event.code === "Space" && this.levels.isGameplayActive()) {
+        event.preventDefault();
+        this.bellows.operate();
         return;
       }
 
@@ -6288,21 +7444,27 @@
 
       const reduceMotion = this.reduceMotionQuery.matches;
       const isActive = this.levels.isGameplayActive();
-      this.player.step(dt, reduceMotion);
-      this.bellows.step(dt);
+      const isPaused = this.levels.paused;
+      if (!isPaused) {
+        this.player.step(dt, reduceMotion);
+        this.bellows.step(dt);
+        this.airBladders.step(dt);
+        this.compass.step(dt, reduceMotion);
+      }
       this.airPressure.step(dt, isActive);
-      this.airBladders.step(dt);
       this.ambientCycle.step(dt, isActive);
       this.forge.step(dt, isActive);
       this.storms.step(dt, isActive);
       this.resources.step(dt, isActive);
       this.scoring.step(dt, isActive);
       this.levels.step(dt, isActive);
-      if (!reduceMotion) {
+      if (isActive) {
+        this.tutorial.stepCheck();
+      }
+      if (!reduceMotion && !isPaused) {
         this.mapRenderer.update(dt);
       }
-      this.compass.step(dt, reduceMotion);
-      this.mapRenderer.render(now * 0.001, reduceMotion);
+      this.mapRenderer.render(now * 0.001, reduceMotion || isPaused);
 
       this.rafId = window.requestAnimationFrame(this.tick);
     }
@@ -6419,6 +7581,11 @@
       const { loadingScreen, mainMenu } = this.elements;
       loadingScreen.classList.add("is-hidden");
       mainMenu.classList.remove("is-hidden");
+      this.syncMenuProgressUI();
+
+      if (!this.levels.saveData.welcomeSeen && this.elements.modals.welcome) {
+        this.openModal("welcome");
+      }
     }
 
     delay(ms) {
