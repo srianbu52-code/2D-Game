@@ -29,6 +29,9 @@
         aria-label="Nautical Ocean Map Canvas"
       ></canvas>
 
+      <!-- Environmental Phase Atmospheric Overlay (Expansion / Contraction) -->
+      <div id="ambient-atmosphere" class="ambient-atmosphere is-expansion" aria-hidden="true"></div>
+
       <!-- Vintage Vignette & Corner Frame Flourishes -->
       <div class="nautical-frame" aria-hidden="true">
         <span class="frame-corner frame-corner--tl"></span>
@@ -174,7 +177,7 @@
             <div
               id="hud-phase-card"
               class="hud-plaque hud-phase is-expansion"
-              title="Current Environmental Phase"
+              title="Current Environmental Phase & Countdown"
             >
               <span class="hud-icon hud-phase-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
@@ -182,9 +185,18 @@
                   <circle cx="12" cy="12" r="2" fill="currentColor" />
                 </svg>
               </span>
-              <div class="hud-meta">
-                <span class="hud-label">Phase</span>
-                <strong id="hud-phase-value" class="hud-value">Expansion</strong>
+              <div class="hud-meta hud-phase-meta">
+                <div class="hud-phase-top">
+                  <span class="hud-label">Phase</span>
+                  <span id="hud-phase-timer" class="hud-phase-timer">25s</span>
+                </div>
+                <div class="hud-phase-bottom">
+                  <strong id="hud-phase-value" class="hud-value">Expansion</strong>
+                  <span id="hud-ambient-temp" class="hud-ambient-chip">22°C ▲</span>
+                </div>
+              </div>
+              <div class="hud-phase-bar-track" aria-hidden="true">
+                <div id="hud-phase-bar-fill" class="hud-phase-bar-fill" style="width: 100%;"></div>
               </div>
             </div>
           </div>
@@ -355,6 +367,9 @@
         >
           <header class="forge-header">
             <span class="hud-label">Linked Hearths</span>
+            <span id="hearths-ambient-badge" class="hearths-ambient-chip is-expansion" title="Ambient Thermal Drift">
+              Amb 22°C ▲
+            </span>
             <span id="hearths-summary-badge" class="forge-status is-low" role="status" aria-live="polite">
               <span class="forge-status-dot" aria-hidden="true"></span>
               <span id="hearths-summary-text">2/3 Stable</span>

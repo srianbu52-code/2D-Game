@@ -181,6 +181,14 @@
       this.playTone(130, 0.24, "sawtooth", 0.03, 210);
       this.playTone(320, 0.2, "triangle", 0.04, 480);
     }
+
+    playPhaseShift(phase) {
+      if (!this.enabled) {
+        return;
+      }
+      const isExp = phase === "Expansion";
+      this.playTone(isExp ? 330 : 440, 0.22, "sine", 0.045, isExp ? 495 : 294);
+    }
   }
 
   /**
@@ -1262,6 +1270,12 @@
     energyMax: 100,
     progress: 0,
     phase: "Expansion",
+    phaseDuration: 25,
+    phaseRemaining: 25,
+    ambientTemp: 22,
+    ambientTempMin: 8,
+    ambientTempMax: 46,
+    ambientDriftRate: 3.5,
     bellowsActive: false,
     bellowsPumpCount: 0,
     usingStoredAir: false,
@@ -1283,7 +1297,12 @@
         levelValue: document.getElementById("hud-level-value"),
         phaseCard: document.getElementById("hud-phase-card"),
         phaseValue: document.getElementById("hud-phase-value"),
+        phaseTimer: document.getElementById("hud-phase-timer"),
+        phaseAmbient: document.getElementById("hud-ambient-temp"),
+        phaseBarFill: document.getElementById("hud-phase-bar-fill"),
         phaseIcon: document.querySelector("#hud-phase-card .hud-phase-icon"),
+        ambientAtmosphere: document.getElementById("ambient-atmosphere"),
+        hearthsAmbientChip: document.getElementById("hearths-ambient-badge"),
         progressValue: document.getElementById("hud-progress-value"),
         progressTrack: document.getElementById("hud-progress-track"),
         progressFill: document.getElementById("hud-progress-fill"),
@@ -1471,18 +1490,47 @@
       return safeVal;
     }
 
-    setPhase(phase) {
+    setPhase(
+      phase,
+      remaining = this.state.phaseRemaining,
+      duration = this.state.phaseDuration,
+      ambientTemp = this.state.ambientTemp
+    ) {
       const normalized =
         String(phase).trim().toLowerCase() === "contraction" ? "Contraction" : "Expansion";
       this.state.phase = normalized;
 
       const isExpansion = normalized === "Expansion";
+      const safeDuration = Math.max(1, Number(duration) || 25);
+      const safeRemaining = this.clamp(remaining, 0, safeDuration);
+      const barPct = (safeRemaining / safeDuration) * 100;
+      const roundedAmb = Math.round(Number(ambientTemp) ?? 22);
+      const arrow = isExpansion ? "▲" : "▼";
+
       if (this.elements.phaseCard) {
         this.elements.phaseCard.classList.toggle("is-expansion", isExpansion);
         this.elements.phaseCard.classList.toggle("is-contraction", !isExpansion);
       }
       if (this.elements.phaseValue) {
         this.elements.phaseValue.textContent = normalized;
+      }
+      if (this.elements.phaseTimer) {
+        this.elements.phaseTimer.textContent = `${Math.ceil(safeRemaining)}s`;
+      }
+      if (this.elements.phaseAmbient) {
+        this.elements.phaseAmbient.textContent = `${roundedAmb}°C ${arrow}`;
+      }
+      if (this.elements.phaseBarFill) {
+        this.elements.phaseBarFill.style.width = `${barPct.toFixed(1)}%`;
+      }
+      if (this.elements.ambientAtmosphere) {
+        this.elements.ambientAtmosphere.classList.toggle("is-expansion", isExpansion);
+        this.elements.ambientAtmosphere.classList.toggle("is-contraction", !isExpansion);
+      }
+      if (this.elements.hearthsAmbientChip) {
+        this.elements.hearthsAmbientChip.classList.toggle("is-expansion", isExpansion);
+        this.elements.hearthsAmbientChip.classList.toggle("is-contraction", !isExpansion);
+        this.elements.hearthsAmbientChip.textContent = `Amb ${roundedAmb}°C ${arrow}`;
       }
       if (this.elements.phaseIcon) {
         const pathData = isExpansion
@@ -2621,11 +2669,27 @@
       }
 
       let tempChanged = false;
+      const driftRate = Number(this.gameState.ambientDriftRate) || 0;
       for (const hearth of this.gameState.hearths) {
         const isStoking = (this.stokeTimers.get(hearth.id) || 0) > 0;
-        if (!isStoking && hearth.temp > hearth.min) {
-          hearth.temp = this.clampForHearth(hearth, hearth.temp - this.coolRatePerSec * dt);
-          tempChanged = true;
+        if (!isStoking && driftRate !== 0) {
+          const prevBand = this.getHearthBand(hearth);
+          const nextTemp = this.clampForHearth(hearth, hearth.temp + driftRate * dt);
+          if (nextTemp !== hearth.temp) {
+            hearth.temp = nextTemp;
+            tempChanged = true;
+
+            const nextBand = this.getHearthBand(hearth);
+            if (prevBand === "stable" && nextBand !== "stable") {
+              const reason =
+                this.gameState.phase === "Contraction"
+                  ? "Contraction Cooling!"
+                  : "Expansion Heat!";
+              this.airPressure.showMessage(
+                `${hearth.label} Unstable (${nextBand === "low" ? "Low" : "High"}) — ${reason}`
+              );
+            }
+          }
         }
       }
 
@@ -2766,6 +2830,103 @@
   }
 
   /**
+   * Ambient Temperature Cycle System.
+   * Cycles automatically between Expansion (gradually warming ambient & hearths)
+   * and Contraction (gradually cooling ambient & hearths) with a live countdown timer.
+   */
+  class AmbientCycleSystem {
+    constructor(gameState, hud, airPressure, sound) {
+      this.gameState = gameState;
+      this.hud = hud;
+      this.airPressure = airPressure;
+      this.sound = sound;
+
+      this.ambientRiseRate = 1.1; // °C/s during Expansion
+      this.ambientDropRate = 1.2; // °C/s during Contraction
+      this.hearthWarmDrift = 3.5; // °C/s onto all 3 hearths during Expansion
+      this.hearthCoolDrift = -7.0; // °C/s onto all 3 hearths during Contraction
+
+      this.applyPhasePhysics(this.gameState.phase);
+      this.syncUI();
+    }
+
+    applyPhasePhysics(phase) {
+      const isExpansion = phase === "Expansion";
+      this.gameState.phase = isExpansion ? "Expansion" : "Contraction";
+      this.gameState.ambientDriftRate = isExpansion ? this.hearthWarmDrift : this.hearthCoolDrift;
+    }
+
+    setPhase(nextPhase, resetTimer = true) {
+      const normalized =
+        String(nextPhase).trim().toLowerCase() === "contraction" ? "Contraction" : "Expansion";
+      const changed = this.gameState.phase !== normalized;
+
+      this.applyPhasePhysics(normalized);
+      if (resetTimer) {
+        this.gameState.phaseRemaining = this.gameState.phaseDuration;
+      }
+
+      this.syncUI();
+
+      if (changed) {
+        this.sound.playPhaseShift(normalized);
+        this.airPressure.showMessage(
+          normalized === "Expansion"
+            ? "Expansion Phase — Ambient Heat Rising! Monitor Hearths"
+            : "Contraction Phase — Ambient Temp Dropping! Supply Air"
+        );
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("compassBellows:phaseChange", {
+          detail: this.getState(),
+        })
+      );
+      return normalized;
+    }
+
+    step(dt, isHudActive = false) {
+      if (!isHudActive) {
+        return;
+      }
+
+      const isExpansion = this.gameState.phase === "Expansion";
+      const nextAmbient = isExpansion
+        ? Math.min(this.gameState.ambientTempMax, this.gameState.ambientTemp + this.ambientRiseRate * dt)
+        : Math.max(this.gameState.ambientTempMin, this.gameState.ambientTemp - this.ambientDropRate * dt);
+      this.gameState.ambientTemp = nextAmbient;
+
+      this.gameState.phaseRemaining = Math.max(0, this.gameState.phaseRemaining - dt);
+      if (this.gameState.phaseRemaining <= 0) {
+        this.setPhase(isExpansion ? "Contraction" : "Expansion", true);
+        return;
+      }
+
+      this.syncUI();
+    }
+
+    syncUI() {
+      this.hud.setPhase(
+        this.gameState.phase,
+        this.gameState.phaseRemaining,
+        this.gameState.phaseDuration,
+        this.gameState.ambientTemp
+      );
+    }
+
+    getState() {
+      return {
+        phase: this.gameState.phase,
+        remainingSeconds: Number(this.gameState.phaseRemaining.toFixed(2)),
+        durationSeconds: this.gameState.phaseDuration,
+        ambientTemp: Number(this.gameState.ambientTemp.toFixed(1)),
+        ambientCelsius: Math.round(this.gameState.ambientTemp),
+        hearthDriftRate: this.gameState.ambientDriftRate,
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -2787,6 +2948,12 @@
         this.gameState,
         this.hud,
         this.airBladders,
+        this.airPressure,
+        this.sound
+      );
+      this.ambientCycle = new AmbientCycleSystem(
+        this.gameState,
+        this.hud,
         this.airPressure,
         this.sound
       );
@@ -3169,11 +3336,13 @@
       this.lastFrameTime = now;
 
       const reduceMotion = this.reduceMotionQuery.matches;
+      const isActive = this.state === GameState.HUD && !this.activeModal;
       this.player.step(dt, reduceMotion);
       this.bellows.step(dt);
-      this.airPressure.step(dt, this.state === GameState.HUD && !this.activeModal);
+      this.airPressure.step(dt, isActive);
       this.airBladders.step(dt);
-      this.forge.step(dt, this.state === GameState.HUD && !this.activeModal);
+      this.ambientCycle.step(dt, isActive);
+      this.forge.step(dt, isActive);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }

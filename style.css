@@ -91,6 +91,32 @@ body {
   background: linear-gradient(180deg, #0a2038 0%, #051120 100%);
 }
 
+/* Environmental Phase Atmospheric Visual Overlay */
+.ambient-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 700ms ease, background 900ms ease, box-shadow 900ms ease;
+}
+
+.game-container.is-hud-active .ambient-atmosphere {
+  opacity: 1;
+}
+
+.ambient-atmosphere.is-expansion {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(255, 174, 72, 0.08) 0%, rgba(227, 123, 66, 0.06) 58%, transparent 85%);
+  box-shadow: inset 0 0 85px rgba(240, 172, 82, 0.16);
+}
+
+.ambient-atmosphere.is-contraction {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(86, 178, 232, 0.07) 0%, rgba(42, 108, 184, 0.1) 60%, transparent 88%);
+  box-shadow: inset 0 0 95px rgba(96, 178, 245, 0.22);
+}
+
 /* ==========================================================================
    Nautical Vignette & Corner Frame Flourishes
    ========================================================================== */
@@ -1128,39 +1154,94 @@ body {
 
 /* Environmental Phase Indicator */
 .hud-phase {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: clamp(6px, 1vh, 9px) clamp(12px, 1.3vw, 16px);
+  min-width: clamp(162px, 14.5vw, 196px);
+  padding: clamp(5px, 0.85vh, 8px) clamp(10px, 1.1vw, 14px) clamp(7px, 1vh, 10px);
+  overflow: hidden;
   transition:
     border-color var(--transition-ui),
     box-shadow var(--transition-ui);
 }
 
+.hud-phase-meta {
+  flex: 1;
+  gap: 2px;
+}
+
+.hud-phase-top,
+.hud-phase-bottom {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud-phase-timer {
+  font-size: clamp(0.68rem, 0.84vw, 0.78rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-parchment);
+  letter-spacing: 0.04em;
+}
+
+.hud-ambient-chip {
+  font-size: clamp(0.64rem, 0.78vw, 0.74rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.hud-phase-bar-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(2, 10, 20, 0.75);
+}
+
+.hud-phase-bar-fill {
+  height: 100%;
+  transition: width 220ms linear, background 300ms ease;
+}
+
 .hud-phase.is-expansion {
-  border-color: rgba(86, 194, 196, 0.62);
+  border-color: rgba(246, 180, 94, 0.72);
   box-shadow:
     0 10px 24px rgba(1, 7, 15, 0.62),
-    0 0 18px rgba(86, 194, 196, 0.18),
-    inset 0 1px 0 rgba(126, 227, 234, 0.25);
+    0 0 18px rgba(240, 174, 78, 0.22),
+    inset 0 1px 0 rgba(255, 224, 166, 0.25);
 }
 
 .hud-phase.is-expansion .hud-phase-icon,
-.hud-phase.is-expansion .hud-value {
-  color: #7ee3ea;
+.hud-phase.is-expansion .hud-value,
+.hud-phase.is-expansion .hud-ambient-chip {
+  color: #ffc36e;
+}
+
+.hud-phase.is-expansion .hud-phase-bar-fill {
+  background: linear-gradient(90deg, #d97c2c, #ffd17a);
 }
 
 .hud-phase.is-contraction {
-  border-color: rgba(227, 123, 66, 0.66);
+  border-color: rgba(110, 185, 240, 0.72);
   box-shadow:
     0 10px 24px rgba(1, 7, 15, 0.62),
-    0 0 18px rgba(227, 123, 66, 0.2),
-    inset 0 1px 0 rgba(246, 180, 94, 0.25);
+    0 0 18px rgba(110, 185, 240, 0.24),
+    inset 0 1px 0 rgba(162, 214, 255, 0.25);
 }
 
 .hud-phase.is-contraction .hud-phase-icon,
-.hud-phase.is-contraction .hud-value {
-  color: #f6b45e;
+.hud-phase.is-contraction .hud-value,
+.hud-phase.is-contraction .hud-ambient-chip {
+  color: #8fd0ff;
+}
+
+.hud-phase.is-contraction .hud-phase-bar-fill {
+  background: linear-gradient(90deg, #2b6fb8, #8fd0ff);
 }
 
 /* Center Game / Voyage Progress Bar */
@@ -1525,6 +1606,26 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+}
+
+.hearths-ambient-chip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: clamp(0.54rem, 0.66vw, 0.62rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(212, 169, 98, 0.3);
+  background: rgba(4, 14, 27, 0.78);
+}
+
+.hearths-ambient-chip.is-expansion {
+  border-color: rgba(246, 180, 94, 0.6);
+  color: #ffc36e;
+}
+
+.hearths-ambient-chip.is-contraction {
+  border-color: rgba(110, 185, 240, 0.6);
+  color: #8fd0ff;
 }
 
 .forge-status {
