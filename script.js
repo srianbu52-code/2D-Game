@@ -4711,6 +4711,28 @@
       };
     }
 
+    finalizeFailedLevel(levelId = 1, reason = "Objective Failed") {
+      const lvl = Number(levelId) || 1;
+      const failKey = `failedPenalty:L${lvl}`;
+      if (!this.awardedKeys.has(failKey)) {
+        this.awardedKeys.add(failKey);
+        this.deductPoints(50, reason);
+      }
+
+      const scoring = this.gameState.scoring;
+      scoring.totalScore = this.computeSavedTotal();
+      this.displayedScore = scoring.stageScore;
+      this.syncHUD(true);
+
+      return {
+        levelId: lvl,
+        stageScore: scoring.stageScore,
+        totalScore: scoring.totalScore,
+        breakdown: { ...scoring.breakdown },
+        elapsedSeconds: Number(this.elapsedSeconds.toFixed(1)),
+      };
+    }
+
     step(dt, isHudActive = false) {
       if (this.deltaTimer > 0) {
         this.deltaTimer = Math.max(0, this.deltaTimer - dt);
@@ -4941,7 +4963,11 @@
       this.currentLevelId = this.sessionProgress.unlockedLevel;
       this.pendingLevelId = this.currentLevelId;
       this.levelCompleted = false;
+      this.levelEnded = null; // null | "won" | "lost"
+      this.failureReason = "";
       this.harborReminded = false;
+      this.resourceReminded = false;
+      this.criticalResourceTimer = 0;
 
       this.elements = {
         hudRoot: document.getElementById("game-hud"),
@@ -4956,6 +4982,7 @@
         briefingLevelsBtn: document.getElementById("btn-briefing-levels"),
         completeEyebrow: document.getElementById("complete-eyebrow"),
         completeTitle: document.getElementById("complete-title"),
+        completeLevelName: document.getElementById("complete-level-name"),
         completeBanner: document.getElementById("complete-unlock-banner"),
         ratingBadge: document.getElementById("complete-rating-badge"),
         stageScore: document.getElementById("complete-stage-score"),
@@ -4971,6 +4998,15 @@
         nextLevelBtn: document.getElementById("btn-next-level"),
         replayLevelBtn: document.getElementById("btn-replay-level"),
         completeLevelsBtn: document.getElementById("btn-complete-levels"),
+        completeMainMenuBtn: document.getElementById("btn-complete-main-menu"),
+        gameoverLevelName: document.getElementById("gameover-level-name"),
+        gameoverReasonText: document.getElementById("gameover-reason-text"),
+        gameoverStageScore: document.getElementById("gameover-stage-score"),
+        gameoverTotalScore: document.getElementById("gameover-total-score"),
+        gameoverStatCheckpoints: document.getElementById("gameover-stat-checkpoints"),
+        gameoverStatHearths: document.getElementById("gameover-stat-hearths"),
+        retryLevelBtn: document.getElementById("btn-retry-level"),
+        gameoverMainMenuBtn: document.getElementById("btn-gameover-main-menu"),
       };
 
       this.renderLevelSelect();
@@ -5138,6 +5174,23 @@
       return true;
     }
 
+    isGameplayActive() {
+      return (
+        this.app.state === GameState.HUD &&
+        !this.app.activeModal &&
+        this.levelEnded === null
+      );
+    }
+
+    isResourceObjectiveDone() {
+      const pumped = (this.app.gameState.bellowsPumpCount || 0) >= 1;
+      const storedTotals = this.app.resources.getStoredTotals();
+      const storedConsumed = this.app.gameState.resources?.consumed?.storedAir || 0;
+      const managedStorage = storedTotals.stored > 0 || storedConsumed > 0;
+      const hasEnergy = (this.app.gameState.energy || 0) > 0;
+      return pumped && managedStorage && hasEnergy;
+    }
+
     startLevel(levelId = this.pendingLevelId) {
       if (!this.isUnlocked(levelId)) {
         return false;
@@ -5147,7 +5200,11 @@
       this.currentLevelId = cfg.id;
       this.pendingLevelId = cfg.id;
       this.levelCompleted = false;
+      this.levelEnded = null;
+      this.failureReason = "";
       this.harborReminded = false;
+      this.resourceReminded = false;
+      this.criticalResourceTimer = 0;
 
       if (this.elements.hudRoot) {
         this.elements.hudRoot.classList.toggle("is-level-1", cfg.id === 1);
@@ -5179,6 +5236,7 @@
     syncObjectivesHUD() {
       const cfg = this.getLevelConfig(this.currentLevelId);
       const heatDone = Boolean(this.app.gameState.heatingObjective?.completed);
+      const resDone = this.isResourceObjectiveDone();
       const reachedCount = this.app.player.checkpoints.filter((c) => c.reached).length;
       const totalCp = this.app.player.checkpoints.length;
       const harborDone = this.app.player.isDestinationReached();
@@ -5189,21 +5247,73 @@
             ? "Hearths ✓"
             : `Hearths ${this.app.forge.getActiveHearths().filter((h) => this.app.forge.getHearthBand(h) === "stable").length}/3`
           : heatDone
-            ? "Core Forge ✓"
-            : "Core Forge";
+            ? "Forge ✓"
+            : "Forge";
+        const resTag = resDone ? "Res ✓" : "Res";
         const navTag = harborDone ? "Harbor ✓" : `Buoys ${reachedCount}/${totalCp}`;
-        this.elements.hudObjectives.textContent = `Goal: ${heatTag} · ${navTag}`;
+        this.elements.hudObjectives.textContent = `${heatTag} · ${resTag} · ${navTag}`;
       }
     }
 
-    step(isHudActive = false) {
-      if (!isHudActive || this.levelCompleted) {
+    evaluateLoseConditions(dt) {
+      const activeHearths = this.app.forge.getActiveHearths();
+      for (const hearth of activeHearths) {
+        if (hearth.temp <= 320) {
+          this.failCurrentLevel(
+            `Hearth Thermal Failure: ${hearth.label} dropped to ${Math.round(hearth.temp)}°C (below 320°C safe limit).`
+          );
+          return true;
+        }
+        if (hearth.temp >= 1080) {
+          this.failCurrentLevel(
+            `Hearth Meltdown: ${hearth.label} surged to ${Math.round(hearth.temp)}°C (exceeded 1080°C safe threshold).`
+          );
+          return true;
+        }
+      }
+
+      const energy = Number(this.app.gameState.energy) || 0;
+      const airPressure = Number(this.app.gameState.airPressure) || 0;
+      const storedTotal = this.app.resources.getStoredTotals().stored;
+      const costs = this.app.gameState.resources?.costs || {};
+      const pumpCost = costs.bellowsPumpEnergy ?? 6;
+      const stokeAirCost = costs.hearthStokeAir ?? 12;
+
+      if (energy <= 0 && airPressure <= 0 && storedTotal <= 0) {
+        this.failCurrentLevel(
+          "Essential Resources Unavailable: Machine Energy, Compressed Air, and Air Bladders all reached zero."
+        );
+        return true;
+      }
+
+      if (energy < pumpCost && storedTotal < stokeAirCost && airPressure < 5) {
+        this.criticalResourceTimer += dt;
+        if (this.criticalResourceTimer >= 2.5) {
+          this.failCurrentLevel(
+            "Critical Resource Deadlock: Insufficient Energy and Air to operate Bellows or supply Hearths."
+          );
+          return true;
+        }
+      } else {
+        this.criticalResourceTimer = 0;
+      }
+
+      return false;
+    }
+
+    step(dt = 0, isHudActive = false) {
+      if (!isHudActive || this.levelEnded) {
         return;
       }
 
       this.syncObjectivesHUD();
 
+      if (this.evaluateLoseConditions(dt)) {
+        return;
+      }
+
       const heatDone = Boolean(this.app.gameState.heatingObjective?.completed);
+      const resDone = this.isResourceObjectiveDone();
       const harborDone = this.app.player.isDestinationReached();
 
       if (harborDone && !heatDone && !this.harborReminded) {
@@ -5214,17 +5324,23 @@
             ? "Docked at Bellows Haven! Stabilize all 3 Hearths to complete stage."
             : "Docked at Bellows Haven! Heat Core Forge into range to finish training."
         );
+      } else if (harborDone && heatDone && !resDone && !this.resourceReminded) {
+        this.resourceReminded = true;
+        this.app.airPressure.showMessage(
+          "Complete Resource Objective: Operate Bellows & Store Air in Bladders!"
+        );
       }
 
-      if (heatDone && harborDone) {
+      if (heatDone && resDone && harborDone) {
         this.completeCurrentLevel();
       }
     }
 
     completeCurrentLevel() {
-      if (this.levelCompleted) {
-        return;
+      if (this.levelEnded) {
+        return null;
       }
+      this.levelEnded = "won";
       this.levelCompleted = true;
       this.app.player.setActive(false);
 
@@ -5254,6 +5370,7 @@
       const {
         completeEyebrow,
         completeTitle,
+        completeLevelName,
         completeBanner,
         ratingBadge,
         stageScore,
@@ -5282,10 +5399,13 @@
       if (ptsPenalties) ptsPenalties.textContent = `-${scoreSummary.breakdown.penalties}`;
 
       if (completeEyebrow) {
-        completeEyebrow.textContent = `Level 0${cfg.id} · ${cfg.difficulty} Cleared`;
+        completeEyebrow.textContent = `Level 0${cfg.id} · ${cfg.difficulty} Victory`;
       }
       if (completeTitle) {
-        completeTitle.textContent = `${cfg.name} Complete!`;
+        completeTitle.textContent = "Victory!";
+      }
+      if (completeLevelName) {
+        completeLevelName.textContent = `Level ${cfg.id}: ${cfg.name}`;
       }
       if (completeBanner) {
         if (cfg.id < 3) {
@@ -5324,14 +5444,72 @@
       return this.getState();
     }
 
+    failCurrentLevel(reason = "Critical objective failed.") {
+      if (this.levelEnded) {
+        return null;
+      }
+      this.levelEnded = "lost";
+      this.levelCompleted = false;
+      this.failureReason = reason;
+      this.app.player.setActive(false);
+
+      const cfg = this.getLevelConfig(this.currentLevelId);
+      const failSummary = this.app.scoring
+        ? this.app.scoring.finalizeFailedLevel(cfg.id, reason)
+        : { stageScore: 0, totalScore: 0 };
+
+      const {
+        gameoverLevelName,
+        gameoverReasonText,
+        gameoverStageScore,
+        gameoverTotalScore,
+        gameoverStatCheckpoints,
+        gameoverStatHearths,
+      } = this.elements;
+
+      if (gameoverLevelName) {
+        gameoverLevelName.textContent = `Level ${cfg.id}: ${cfg.name}`;
+      }
+      if (gameoverReasonText) {
+        gameoverReasonText.textContent = reason;
+      }
+      if (gameoverStageScore) {
+        gameoverStageScore.textContent = String(failSummary.stageScore);
+      }
+      if (gameoverTotalScore) {
+        gameoverTotalScore.textContent = String(failSummary.totalScore);
+      }
+
+      const cpDone = this.app.player.checkpoints.filter((c) => c.reached).length;
+      const cpTotal = this.app.player.checkpoints.length;
+      const activeHearths = this.app.forge.getActiveHearths();
+      const stableCount = activeHearths.filter(
+        (h) => this.app.forge.getHearthBand(h) === "stable"
+      ).length;
+
+      if (gameoverStatCheckpoints) {
+        gameoverStatCheckpoints.textContent = `${cpDone} / ${cpTotal}`;
+      }
+      if (gameoverStatHearths) {
+        gameoverStatHearths.textContent = `${stableCount} / ${activeHearths.length} Stable`;
+      }
+
+      this.app.sound.playWarning();
+      this.app.openModal("gameOver");
+      return this.getState();
+    }
+
     getState() {
       return {
         currentLevelId: this.currentLevelId,
         pendingLevelId: this.pendingLevelId,
         levelCompleted: this.levelCompleted,
+        levelEnded: this.levelEnded,
+        failureReason: this.failureReason,
         unlockedLevel: this.sessionProgress.unlockedLevel,
         completedLevels: [...this.sessionProgress.completedLevels],
         heatObjectiveDone: Boolean(this.app.gameState.heatingObjective?.completed),
+        resourceObjectiveDone: this.isResourceObjectiveDone(),
         harborReached: this.app.player.isDestinationReached(),
       };
     }
@@ -5505,6 +5683,7 @@
         levelSelect: document.getElementById("modal-level-select"),
         levelBriefing: document.getElementById("modal-level-briefing"),
         levelComplete: document.getElementById("modal-level-complete"),
+        gameOver: document.getElementById("modal-game-over"),
         instructions: document.getElementById("modal-instructions"),
         settings: document.getElementById("modal-settings"),
         credits: document.getElementById("modal-credits"),
@@ -5624,6 +5803,9 @@
         nextLevelBtn,
         replayLevelBtn,
         completeLevelsBtn,
+        completeMainMenuBtn,
+        retryLevelBtn,
+        gameoverMainMenuBtn,
       } = this.levels.elements;
 
       if (startLevelBtn) {
@@ -5655,10 +5837,31 @@
         });
       }
 
+      if (retryLevelBtn) {
+        retryLevelBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.startLevel(this.levels.currentLevelId);
+        });
+      }
+
       if (completeLevelsBtn) {
         completeLevelsBtn.addEventListener("click", () => {
           this.sound.playClick();
           this.levels.openLevelSelect(completeLevelsBtn);
+        });
+      }
+
+      if (completeMainMenuBtn) {
+        completeMainMenuBtn.addEventListener("click", () => {
+          this.sound.playClose();
+          this.returnToMenu();
+        });
+      }
+
+      if (gameoverMainMenuBtn) {
+        gameoverMainMenuBtn.addEventListener("click", () => {
+          this.sound.playClose();
+          this.returnToMenu();
         });
       }
 
@@ -5736,12 +5939,14 @@
       const operateBellowsBtn = this.bellows.elements.operateBtn;
       if (operateBellowsBtn) {
         operateBellowsBtn.addEventListener("click", () => {
+          if (!this.levels.isGameplayActive()) return;
           this.bellows.operate();
         });
       }
 
       document.querySelectorAll("[data-fill-bladder]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          if (!this.levels.isGameplayActive()) return;
           const id = btn.getAttribute("data-fill-bladder");
           this.airBladders.transferFromBellows(id);
         });
@@ -5749,6 +5954,7 @@
 
       document.querySelectorAll("[data-stoke-hearth]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          if (!this.levels.isGameplayActive()) return;
           const id = btn.getAttribute("data-stoke-hearth");
           this.forge.stoke(id);
         });
@@ -5756,17 +5962,22 @@
 
       document.querySelectorAll("[data-route-id]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          if (!this.levels.isGameplayActive()) return;
           const routeId = btn.getAttribute("data-route-id");
           this.storms.selectRoute(routeId);
         });
       });
 
-      // Close modal buttons & backdrop click
-      Object.values(modals).forEach((modalEl) => {
+      // Close modal buttons & backdrop click (keep Victory & Game Over screens locked to explicit actions)
+      Object.entries(modals).forEach(([key, modalEl]) => {
         if (!modalEl) return;
 
         modalEl.addEventListener("click", (event) => {
-          if (event.target === modalEl || event.target.closest("[data-close-modal]")) {
+          const isOutcomeModal = key === "levelComplete" || key === "gameOver";
+          if (
+            (!isOutcomeModal && event.target === modalEl) ||
+            event.target.closest("[data-close-modal]")
+          ) {
             this.sound.playClose();
             this.closeActiveModal();
           }
@@ -5850,6 +6061,7 @@
      * Return from the Player HUD view back to the Main Menu.
      */
     returnToMenu() {
+      this.closeActiveModal(false);
       this.player.setActive(false);
       this.hud.hide();
       this.mapRenderer.showCornerRose = true;
@@ -5903,6 +6115,9 @@
     handleKeyDown(event) {
       if (event.key === "Escape") {
         if (this.activeModal) {
+          if (this.levels.levelEnded) {
+            return;
+          }
           this.sound.playClose();
           this.closeActiveModal();
         } else if (this.state === GameState.HUD) {
@@ -5912,7 +6127,7 @@
         return;
       }
 
-      if (this.state === GameState.HUD && !this.activeModal) {
+      if (this.levels.isGameplayActive()) {
         this.player.handleKeyDown(event);
       }
     }
@@ -5958,7 +6173,7 @@
       this.lastFrameTime = now;
 
       const reduceMotion = this.reduceMotionQuery.matches;
-      const isActive = this.state === GameState.HUD && !this.activeModal;
+      const isActive = this.levels.isGameplayActive();
       this.player.step(dt, reduceMotion);
       this.bellows.step(dt);
       this.airPressure.step(dt, isActive);
@@ -5968,7 +6183,7 @@
       this.storms.step(dt, isActive);
       this.resources.step(dt, isActive);
       this.scoring.step(dt, isActive);
-      this.levels.step(isActive);
+      this.levels.step(dt, isActive);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }
