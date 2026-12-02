@@ -18,6 +18,8 @@
     logicalHeight: 720,
     storageKeys: {
       soundEnabled: "compassBellows.soundEnabled",
+      musicEnabled: "compassBellows.musicEnabled",
+      muted: "compassBellows.muted",
     },
     assetPaths: {
       images: "assets/images/",
@@ -27,13 +29,20 @@
   });
 
   /**
-   * Placeholder asset manifest.
-   * Add relative paths under each category when assets are introduced.
+   * Asset manifest for preloaded nautical sound effects & background music.
    */
   const ASSET_MANIFEST = Object.freeze({
     images: [],
     sprites: [],
-    sfx: [],
+    sfx: [
+      "nautical-theme.wav",
+      "bellows-pump.wav",
+      "air-transfer.wav",
+      "hearth-stoke.wav",
+      "storm-warning.wav",
+      "checkpoint-chime.wav",
+      "level-complete.wav",
+    ],
   });
 
   /**
@@ -47,28 +56,75 @@
   });
 
   /**
-   * Manages UI sound state (ON/OFF) and lightweight Web Audio chimes.
+   * Complete Sound Effects & Background Music Manager.
+   * Handles browser autoplay unlocking, independent Music/SFX toggles,
+   * Master Mute/Unmute, asset playback, and simultaneous-duplicate prevention.
    */
   class SoundManager {
     constructor() {
-      this.enabled = this.loadSavedPreference();
+      this.sfxEnabled = this.loadBoolPref(CONFIG.storageKeys.soundEnabled, true);
+      this.musicEnabled = this.loadBoolPref(CONFIG.storageKeys.musicEnabled, true);
+      this.muted = this.loadBoolPref(CONFIG.storageKeys.muted, false);
       this.audioCtx = null;
+      this.assets = new Map();
+      this.musicAudio = null;
+      this.musicPlaying = false;
+      this.audioUnlocked = false;
+      this.activeCues = new Map();
+      this.lastCueTime = new Map();
+
+      this.handleUserUnlock = this.handleUserUnlock.bind(this);
+      this.bindAutoplayUnlock();
     }
 
-    loadSavedPreference() {
+    get enabled() {
+      return !this.muted && this.sfxEnabled;
+    }
+
+    set enabled(val) {
+      this.setSfxEnabled(Boolean(val));
+    }
+
+    loadBoolPref(key, fallback) {
       try {
-        const raw = window.localStorage.getItem(CONFIG.storageKeys.soundEnabled);
-        return raw === null ? true : raw === "true";
+        const raw = window.localStorage.getItem(key);
+        return raw === null ? fallback : raw === "true";
       } catch {
-        return true;
+        return fallback;
       }
     }
 
-    savePreference() {
+    saveBoolPref(key, val) {
       try {
-        window.localStorage.setItem(CONFIG.storageKeys.soundEnabled, String(this.enabled));
+        window.localStorage.setItem(key, String(Boolean(val)));
       } catch {
         // Ignore storage errors in restricted browser contexts.
+      }
+    }
+
+    bindAutoplayUnlock() {
+      if (typeof window === "undefined") return;
+      ["pointerdown", "keydown", "click"].forEach((evt) => {
+        window.addEventListener(evt, this.handleUserUnlock, { capture: true, passive: true });
+      });
+    }
+
+    handleUserUnlock() {
+      this.audioUnlocked = true;
+      this.ensureContext();
+      this.syncMusicPlayback();
+    }
+
+    attachAssets(sfxMap) {
+      if (!(sfxMap instanceof Map)) return;
+      this.assets = sfxMap;
+
+      const theme = this.assets.get("nautical-theme.wav");
+      if (theme) {
+        this.musicAudio = theme;
+        this.musicAudio.loop = true;
+        this.musicAudio.volume = 0.26;
+        this.syncMusicPlayback();
       }
     }
 
@@ -85,21 +141,161 @@
       return this.audioCtx;
     }
 
-    setEnabled(nextValue) {
-      this.enabled = Boolean(nextValue);
-      this.savePreference();
-      if (this.enabled) {
+    isMusicActive() {
+      return !this.muted && this.musicEnabled;
+    }
+
+    isSfxActive() {
+      return !this.muted && this.sfxEnabled;
+    }
+
+    syncMusicPlayback() {
+      if (!this.musicAudio) {
+        return;
+      }
+      this.musicAudio.muted = !this.isMusicActive();
+
+      if (this.isMusicActive()) {
+        if (!this.audioUnlocked) {
+          return;
+        }
+        const playPromise = this.musicAudio.play();
+        if (playPromise && typeof playPromise.then === "function") {
+          playPromise
+            .then(() => {
+              this.musicPlaying = true;
+            })
+            .catch(() => {
+              this.musicPlaying = false;
+            });
+        } else {
+          this.musicPlaying = !this.musicAudio.paused;
+        }
+      } else {
+        this.musicAudio.pause();
+        this.musicPlaying = false;
+      }
+    }
+
+    setMusicEnabled(nextValue) {
+      this.musicEnabled = Boolean(nextValue);
+      this.saveBoolPref(CONFIG.storageKeys.musicEnabled, this.musicEnabled);
+      this.syncMusicPlayback();
+      if (this.isSfxActive()) {
         this.playToggleOn();
       }
-      return this.enabled;
+      return this.musicEnabled;
+    }
+
+    toggleMusic() {
+      return this.setMusicEnabled(!this.musicEnabled);
+    }
+
+    setSfxEnabled(nextValue) {
+      this.sfxEnabled = Boolean(nextValue);
+      this.saveBoolPref(CONFIG.storageKeys.soundEnabled, this.sfxEnabled);
+      if (!this.isSfxActive()) {
+        this.stopAllSfx();
+      } else {
+        this.playToggleOn();
+      }
+      return this.sfxEnabled;
+    }
+
+    setEnabled(nextValue) {
+      return this.setSfxEnabled(nextValue);
+    }
+
+    toggleSfx() {
+      return this.setSfxEnabled(!this.sfxEnabled);
+    }
+
+    setMuted(nextMuted) {
+      this.muted = Boolean(nextMuted);
+      this.saveBoolPref(CONFIG.storageKeys.muted, this.muted);
+      this.syncMusicPlayback();
+      if (this.muted) {
+        this.stopAllSfx();
+      } else if (this.sfxEnabled) {
+        this.playToggleOn();
+      }
+      return this.muted;
+    }
+
+    toggleMute() {
+      return this.setMuted(!this.muted);
     }
 
     toggle() {
-      return this.setEnabled(!this.enabled);
+      return this.toggleSfx();
+    }
+
+    stopAllSfx() {
+      for (const el of this.activeCues.values()) {
+        try {
+          if (el && typeof el.pause === "function") {
+            el.pause();
+            el.currentTime = 0;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    canTriggerCue(cueKey, minIntervalMs = 110) {
+      if (!this.isSfxActive()) return false;
+      const now = performance.now();
+      const last = this.lastCueTime.get(cueKey) || 0;
+      if (now - last < minIntervalMs) {
+        return false;
+      }
+
+      const activeEl = this.activeCues.get(cueKey);
+      if (
+        activeEl &&
+        !activeEl.paused &&
+        !activeEl.ended &&
+        Number.isFinite(activeEl.duration) &&
+        activeEl.currentTime < activeEl.duration - 0.04
+      ) {
+        // Prevent playing a duplicate copy of the same active sound simultaneously
+        return false;
+      }
+
+      this.lastCueTime.set(cueKey, now);
+      return true;
+    }
+
+    playAssetCue(cueKey, assetFile, { volume = 0.45, minIntervalMs = 120, fallbackFn = null } = {}) {
+      if (!this.canTriggerCue(cueKey, minIntervalMs)) {
+        return false;
+      }
+
+      const assetEl = this.assets.get(assetFile);
+      if (assetEl && this.audioUnlocked) {
+        try {
+          assetEl.volume = volume;
+          assetEl.currentTime = 0;
+          this.activeCues.set(cueKey, assetEl);
+          const p = assetEl.play();
+          if (p && typeof p.catch === "function") {
+            p.catch(() => {});
+          }
+          return true;
+        } catch {
+          // fall back gracefully below
+        }
+      }
+
+      if (typeof fallbackFn === "function") {
+        fallbackFn();
+      }
+      return true;
     }
 
     playTone(frequency, duration, type = "sine", volume = 0.06, slideTo = null) {
-      if (!this.enabled) {
+      if (!this.isSfxActive()) {
         return;
       }
       const ctx = this.ensureContext();
@@ -129,65 +325,104 @@
     }
 
     playHover() {
+      if (!this.canTriggerCue("ui:hover", 90)) return;
       this.playTone(520, 0.055, "triangle", 0.025, 620);
     }
 
     playClick() {
+      if (!this.canTriggerCue("ui:click", 75)) return;
       this.playTone(380, 0.09, "triangle", 0.055, 560);
     }
 
     playClose() {
+      if (!this.canTriggerCue("ui:close", 85)) return;
       this.playTone(420, 0.08, "sine", 0.04, 290);
     }
 
     playToggleOn() {
+      if (!this.canTriggerCue("ui:toggle", 85)) return;
       this.playTone(440, 0.08, "triangle", 0.05, 660);
     }
 
     playCheckpoint(isDestination = false) {
-      if (!this.enabled) {
+      if (isDestination) {
+        this.playLevelComplete();
         return;
       }
-      this.playTone(isDestination ? 523.25 : 440, 0.14, "triangle", 0.055, isDestination ? 784 : 659.25);
+      this.playAssetCue("sfx:checkpoint", "checkpoint-chime.wav", {
+        volume: 0.45,
+        minIntervalMs: 180,
+        fallbackFn: () => this.playTone(440, 0.14, "triangle", 0.055, 659.25),
+      });
+    }
+
+    playLevelComplete() {
+      this.playAssetCue("sfx:levelComplete", "level-complete.wav", {
+        volume: 0.5,
+        minIntervalMs: 300,
+        fallbackFn: () => this.playTone(523.25, 0.22, "triangle", 0.06, 784),
+      });
     }
 
     playBellowsPump() {
-      if (!this.enabled) {
-        return;
-      }
-      // Low mechanical thump followed by rising air-rush tone
-      this.playTone(150, 0.14, "triangle", 0.06, 95);
-      this.playTone(280, 0.22, "sine", 0.035, 520);
+      this.playAssetCue("sfx:bellowsPump", "bellows-pump.wav", {
+        volume: 0.5,
+        minIntervalMs: 140,
+        fallbackFn: () => {
+          this.playTone(150, 0.14, "triangle", 0.06, 95);
+          this.playTone(280, 0.22, "sine", 0.035, 520);
+        },
+      });
     }
 
     playAirTransfer() {
-      if (!this.enabled) {
-        return;
-      }
-      this.playTone(340, 0.16, "sine", 0.045, 590);
+      this.playAssetCue("sfx:airTransfer", "air-transfer.wav", {
+        volume: 0.46,
+        minIntervalMs: 140,
+        fallbackFn: () => this.playTone(340, 0.16, "sine", 0.045, 590),
+      });
+    }
+
+    playStormWarning() {
+      this.playAssetCue("sfx:stormWarning", "storm-warning.wav", {
+        volume: 0.48,
+        minIntervalMs: 260,
+        fallbackFn: () => this.playTone(210, 0.18, "triangle", 0.055, 165),
+      });
     }
 
     playWarning() {
-      if (!this.enabled) {
-        return;
-      }
-      this.playTone(210, 0.12, "triangle", 0.05, 165);
+      this.playStormWarning();
     }
 
     playForgeStoke() {
-      if (!this.enabled) {
-        return;
-      }
-      this.playTone(130, 0.24, "sawtooth", 0.03, 210);
-      this.playTone(320, 0.2, "triangle", 0.04, 480);
+      this.playAssetCue("sfx:forgeStoke", "hearth-stoke.wav", {
+        volume: 0.48,
+        minIntervalMs: 160,
+        fallbackFn: () => {
+          this.playTone(130, 0.24, "sawtooth", 0.03, 210);
+          this.playTone(320, 0.2, "triangle", 0.04, 480);
+        },
+      });
     }
 
     playPhaseShift(phase) {
-      if (!this.enabled) {
-        return;
-      }
+      if (!this.canTriggerCue("sfx:phaseShift", 250)) return;
       const isExp = phase === "Expansion";
       this.playTone(isExp ? 330 : 440, 0.22, "sine", 0.045, isExp ? 495 : 294);
+    }
+
+    getState() {
+      return {
+        musicEnabled: this.musicEnabled,
+        sfxEnabled: this.sfxEnabled,
+        muted: this.muted,
+        musicActive: this.isMusicActive(),
+        sfxActive: this.isSfxActive(),
+        musicPlaying: this.musicPlaying,
+        loadedAssets: [...this.assets.keys()],
+        activeCueCount: this.activeCues.size,
+      };
     }
   }
 
@@ -789,20 +1024,20 @@
       const ctx = this.ctx;
       ctx.save();
 
-      const rows = 8;
+      const rows = 9;
       for (let r = 0; r < rows; r += 1) {
-        const baseY = 72 + r * 84;
-        const phase = r * 0.85 + t * 0.72;
+        const baseY = 64 + r * 76;
+        const phase = r * 0.85 + t * 0.88;
         ctx.strokeStyle =
-          r % 2 === 0 ? "rgba(86, 194, 196, 0.11)" : "rgba(130, 206, 224, 0.07)";
-        ctx.lineWidth = 1.4;
+          r % 2 === 0 ? "rgba(86, 194, 196, 0.14)" : "rgba(130, 206, 224, 0.09)";
+        ctx.lineWidth = r % 2 === 0 ? 1.6 : 1.25;
 
         ctx.beginPath();
-        for (let x = 24; x <= this.width - 24; x += 22) {
+        for (let x = 24; x <= this.width - 24; x += 20) {
           const y =
             baseY +
-            Math.sin(x * 0.009 + phase) * 7 +
-            Math.cos(x * 0.0045 - t * 0.45) * 4;
+            Math.sin(x * 0.009 + phase) * 8 +
+            Math.cos(x * 0.005 - t * 0.62 + r * 0.4) * 4.5;
           if (x === 24) {
             ctx.moveTo(x, y);
           } else {
@@ -810,6 +1045,17 @@
           }
         }
         ctx.stroke();
+
+        // Sunlit / moonlit specular shimmer along rolling swell crests
+        if (r % 2 === 0) {
+          ctx.save();
+          ctx.setLineDash([18, 64]);
+          ctx.lineDashOffset = -t * (22 + r * 2);
+          ctx.strokeStyle = "rgba(176, 240, 246, 0.12)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       // Stylized cartographer wave-crest curls scattered on open water
@@ -1130,14 +1376,24 @@
           ctx.arc(0, 0, r, 0, Math.PI * 2);
           ctx.fill();
 
-          // Counter-rotating storm vortex arms
+          // Counter-rotating storm vortex arms & billowing cloud lobes
+          for (let lobe = 0; lobe < 5; lobe += 1) {
+            const ang = t * 0.9 + (lobe * Math.PI * 2) / 5;
+            const lx = Math.cos(ang) * (r * 0.36);
+            const ly = Math.sin(ang) * (r * 0.36);
+            ctx.beginPath();
+            ctx.arc(lx, ly, r * 0.34, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${pal.rgb}, ${0.09 + pulse * 0.06})`;
+            ctx.fill();
+          }
+
           for (let ring = 0; ring < 3; ring += 1) {
             const ringR = r * (0.42 + ring * 0.24);
-            const speed = (ring % 2 === 0 ? 1 : -1.35) * (storm.intensity === "Severe" ? 2.1 : 1.3);
+            const speed = (ring % 2 === 0 ? 1 : -1.35) * (storm.intensity === "Severe" ? 2.2 : 1.4);
             ctx.save();
             ctx.rotate(t * speed + ring * 1.4);
-            ctx.strokeStyle = `rgba(${pal.rgb}, ${0.55 - ring * 0.1})`;
-            ctx.lineWidth = 2.2 - ring * 0.4;
+            ctx.strokeStyle = `rgba(${pal.rgb}, ${0.58 - ring * 0.1})`;
+            ctx.lineWidth = 2.3 - ring * 0.4;
             ctx.setLineDash([16, 10]);
             ctx.beginPath();
             ctx.arc(0, 0, ringR, 0, Math.PI * 1.65);
@@ -1145,14 +1401,25 @@
             ctx.restore();
           }
 
-          // Magnetic lightning arcs inside active zone
-          const boltCount = storm.intensity === "Severe" ? 4 : storm.intensity === "Moderate" ? 3 : 2;
-          ctx.strokeStyle = pal.core;
+          // Expanding barometric shockwave ring
+          const shockPhase = (t * 0.65 + idx * 0.3) % 1;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * (0.35 + shockPhase * 0.68), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${pal.rgb}, ${(1 - shockPhase) * 0.38})`;
           ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Magnetic lightning arcs inside active zone with glow halo
+          const boltCount = storm.intensity === "Severe" ? 4 : storm.intensity === "Moderate" ? 3 : 2;
+          ctx.save();
+          ctx.shadowColor = pal.core;
+          ctx.shadowBlur = 10;
+          ctx.strokeStyle = pal.core;
+          ctx.lineWidth = 1.7;
           for (let b = 0; b < boltCount; b += 1) {
-            const baseAng = t * 2.2 + (b * Math.PI * 2) / boltCount;
-            const r1 = r * 0.25;
-            const r2 = r * 0.78;
+            const baseAng = t * 2.4 + (b * Math.PI * 2) / boltCount;
+            const r1 = r * 0.22;
+            const r2 = r * 0.8;
             const midAng = baseAng + Math.sin(t * 9 + b * 3) * 0.28;
             ctx.beginPath();
             ctx.moveTo(Math.cos(baseAng) * r1, Math.sin(baseAng) * r1);
@@ -1160,6 +1427,7 @@
             ctx.lineTo(Math.cos(baseAng + 0.18) * r2, Math.sin(baseAng + 0.18) * r2);
             ctx.stroke();
           }
+          ctx.restore();
 
           // Outer hazard ring
           ctx.strokeStyle = `rgba(${pal.rgb}, ${0.72 + pulse * 0.24})`;
@@ -2100,8 +2368,8 @@
       }
 
       const delta = ((effectiveTarget - this.currentAngle + 540) % 360) - 180;
-      const stiffness = 42;
-      const damping = 8.5;
+      const stiffness = 46;
+      const damping = 9.2;
 
       this.angularVelocity += (delta * stiffness - this.angularVelocity * damping) * dt;
       this.currentAngle = this.normalizeDegrees(this.currentAngle + this.angularVelocity * dt);
@@ -5051,7 +5319,7 @@
         nextLevelBtn.style.display = cfg.id < 3 ? "" : "none";
       }
 
-      this.app.sound.playCheckpoint(true);
+      this.app.sound.playLevelComplete();
       this.app.openModal("levelComplete");
       return this.getState();
     }
@@ -5221,8 +5489,12 @@
 
       const quickSoundBtn = document.getElementById("quick-sound-btn");
       const quickSoundLabel = document.getElementById("quick-sound-label");
+      const settingsMusicToggle = document.getElementById("settings-music-toggle");
+      const settingsMusicText = document.getElementById("settings-music-text");
       const settingsSoundToggle = document.getElementById("settings-sound-toggle");
       const settingsSoundText = document.getElementById("settings-sound-text");
+      const settingsMuteToggle = document.getElementById("settings-mute-toggle");
+      const settingsMuteText = document.getElementById("settings-mute-text");
       const hudLevelsBtn = document.getElementById("hud-levels-btn");
       const hudSoundBtn = document.getElementById("hud-sound-btn");
       const hudSoundLabel = document.getElementById("hud-sound-label");
@@ -5258,8 +5530,12 @@
         creditsBtn,
         quickSoundBtn,
         quickSoundLabel,
+        settingsMusicToggle,
+        settingsMusicText,
         settingsSoundToggle,
         settingsSoundText,
+        settingsMuteToggle,
+        settingsMuteText,
         hudLevelsBtn,
         hudSoundBtn,
         hudSoundLabel,
@@ -5284,6 +5560,7 @@
       window.addEventListener("blur", this.handleBlur);
 
       await this.runLoadingSequence();
+      this.sound.attachAssets(this.assets.sfx);
 
       this.state = GameState.MENU;
       this.showMainMenu();
@@ -5300,7 +5577,9 @@
         settingsBtn,
         creditsBtn,
         quickSoundBtn,
+        settingsMusicToggle,
         settingsSoundToggle,
+        settingsMuteToggle,
         hudLevelsBtn,
         hudSoundBtn,
         hudMenuBtn,
@@ -5404,21 +5683,39 @@
         });
       }
 
-      const handleSoundToggle = () => {
-        this.sound.toggle();
+      const handleMuteToggle = () => {
+        this.sound.toggleMute();
+        this.syncSoundUI();
+      };
+
+      const handleMusicToggle = () => {
+        this.sound.toggleMusic();
+        this.syncSoundUI();
+      };
+
+      const handleSfxToggle = () => {
+        this.sound.toggleSfx();
         this.syncSoundUI();
       };
 
       if (quickSoundBtn) {
-        quickSoundBtn.addEventListener("click", handleSoundToggle);
+        quickSoundBtn.addEventListener("click", handleMuteToggle);
+      }
+
+      if (settingsMusicToggle) {
+        settingsMusicToggle.addEventListener("click", handleMusicToggle);
       }
 
       if (settingsSoundToggle) {
-        settingsSoundToggle.addEventListener("click", handleSoundToggle);
+        settingsSoundToggle.addEventListener("click", handleSfxToggle);
+      }
+
+      if (settingsMuteToggle) {
+        settingsMuteToggle.addEventListener("click", handleMuteToggle);
       }
 
       if (hudSoundBtn) {
-        hudSoundBtn.addEventListener("click", handleSoundToggle);
+        hudSoundBtn.addEventListener("click", handleMuteToggle);
       }
 
       if (hudMenuBtn) {
@@ -5481,36 +5778,58 @@
      * Synchronize Sound ON/OFF UI between Settings toggle, Quick Sound pill, and HUD control.
      */
     syncSoundUI() {
-      const isOn = this.sound.enabled;
+      const sfxOn = this.sound.sfxEnabled;
+      const musicOn = this.sound.musicEnabled;
+      const isMuted = this.sound.muted;
+      const masterActive = !isMuted && (sfxOn || musicOn);
+
       const {
         quickSoundBtn,
         quickSoundLabel,
+        settingsMusicToggle,
+        settingsMusicText,
         settingsSoundToggle,
         settingsSoundText,
+        settingsMuteToggle,
+        settingsMuteText,
         hudSoundBtn,
         hudSoundLabel,
       } = this.elements;
 
       if (quickSoundBtn) {
-        quickSoundBtn.classList.toggle("is-muted", !isOn);
-        quickSoundBtn.setAttribute("aria-pressed", String(isOn));
+        quickSoundBtn.classList.toggle("is-muted", !masterActive);
+        quickSoundBtn.setAttribute("aria-pressed", String(isMuted));
       }
       if (quickSoundLabel) {
-        quickSoundLabel.textContent = isOn ? "Sound: ON" : "Sound: OFF";
+        quickSoundLabel.textContent = isMuted ? "Audio: MUTED" : "Audio: ON";
+      }
+      if (settingsMusicToggle) {
+        settingsMusicToggle.classList.toggle("is-on", musicOn);
+        settingsMusicToggle.setAttribute("aria-checked", String(musicOn));
+      }
+      if (settingsMusicText) {
+        settingsMusicText.textContent = musicOn ? "ON" : "OFF";
       }
       if (settingsSoundToggle) {
-        settingsSoundToggle.classList.toggle("is-on", isOn);
-        settingsSoundToggle.setAttribute("aria-checked", String(isOn));
+        settingsSoundToggle.classList.toggle("is-on", sfxOn);
+        settingsSoundToggle.setAttribute("aria-checked", String(sfxOn));
       }
       if (settingsSoundText) {
-        settingsSoundText.textContent = isOn ? "ON" : "OFF";
+        settingsSoundText.textContent = sfxOn ? "ON" : "OFF";
+      }
+      if (settingsMuteToggle) {
+        settingsMuteToggle.classList.toggle("is-on", isMuted);
+        settingsMuteToggle.setAttribute("aria-checked", String(isMuted));
+      }
+      if (settingsMuteText) {
+        settingsMuteText.textContent = isMuted ? "MUTED" : "UNMUTED";
       }
       if (hudSoundBtn) {
-        hudSoundBtn.classList.toggle("is-muted", !isOn);
-        hudSoundBtn.setAttribute("aria-pressed", String(isOn));
+        hudSoundBtn.classList.toggle("is-muted", !masterActive);
+        hudSoundBtn.setAttribute("aria-pressed", String(isMuted));
       }
       if (hudSoundLabel) {
-        hudSoundLabel.textContent = isOn ? "ON" : "OFF";
+        hudSoundLabel.textContent = isMuted ? "MUTED" : "ON";
       }
     }
 
@@ -5745,14 +6064,21 @@
     }
 
     loadAudio(src, registry, key) {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
         const audio = new Audio();
         audio.preload = "auto";
-        audio.oncanplaythrough = () => {
-          registry.set(key, audio);
+        registry.set(key, audio);
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          this.sound.attachAssets(registry);
           resolve(audio);
         };
-        audio.onerror = () => reject(new Error(`Failed to load audio asset: ${src}`));
+        audio.addEventListener("canplaythrough", finish, { once: true });
+        audio.addEventListener("loadeddata", finish, { once: true });
+        audio.addEventListener("error", finish, { once: true });
+        window.setTimeout(finish, 500);
         audio.src = src;
       });
     }

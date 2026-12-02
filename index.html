@@ -1273,8 +1273,27 @@
           <div class="settings-list">
             <div class="setting-row">
               <div class="setting-info">
+                <strong>Background Music</strong>
+                <span>Enable or disable the atmospheric nautical soundtrack.</span>
+              </div>
+              <button
+                id="settings-music-toggle"
+                class="toggle-switch is-on"
+                type="button"
+                role="switch"
+                aria-checked="true"
+              >
+                <span class="toggle-track">
+                  <span class="toggle-thumb"></span>
+                </span>
+                <span id="settings-music-text" class="toggle-label">ON</span>
+              </button>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-info">
                 <strong>Sound Effects</strong>
-                <span>Enable or mute nautical UI chimes and upcoming audio cues.</span>
+                <span>Enable or disable bellows, air transfer, forge, storm, and UI audio cues.</span>
               </div>
               <button
                 id="settings-sound-toggle"
@@ -1287,6 +1306,25 @@
                   <span class="toggle-thumb"></span>
                 </span>
                 <span id="settings-sound-text" class="toggle-label">ON</span>
+              </button>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-info">
+                <strong>Master Mute</strong>
+                <span>Mute or unmute all background music and sound effects together.</span>
+              </div>
+              <button
+                id="settings-mute-toggle"
+                class="toggle-switch"
+                type="button"
+                role="switch"
+                aria-checked="false"
+              >
+                <span class="toggle-track">
+                  <span class="toggle-thumb"></span>
+                </span>
+                <span id="settings-mute-text" class="toggle-label">UNMUTED</span>
               </button>
             </div>
           </div>
