@@ -274,7 +274,7 @@
         <!-- Bottom-Center Instrument Console: Air Pressure & Forge Temperature -->
         <div class="hud-bottom-dock">
           <!-- Air Pressure Gauge -->
-          <div class="hud-plaque hud-gauge-card" title="Bellows Air Pressure">
+          <div id="hud-air-card" class="hud-plaque hud-gauge-card" title="Bellows Air Pressure">
             <div class="hud-gauge-row">
               <span class="hud-icon hud-icon--air" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
@@ -285,8 +285,11 @@
               </span>
               <div class="hud-gauge-meta">
                 <div class="hud-gauge-head">
-                  <span class="hud-label">Air Pressure</span>
-                  <strong id="hud-air-value" class="hud-stat-num">72%</strong>
+                  <span class="hud-air-label-group">
+                    <span class="hud-label">Air Pressure</span>
+                    <span id="hud-air-state-tag" class="hud-air-tag is-hidden">LOW</span>
+                  </span>
+                  <strong id="hud-air-value" class="hud-stat-num">40%</strong>
                 </div>
                 <div
                   id="hud-air-track"
@@ -295,9 +298,9 @@
                   aria-label="Air Pressure"
                   aria-valuemin="0"
                   aria-valuemax="100"
-                  aria-valuenow="72"
+                  aria-valuenow="40"
                 >
-                  <div id="hud-air-fill" class="hud-bar-fill hud-bar-fill--air" style="width: 72%;"></div>
+                  <div id="hud-air-fill" class="hud-bar-fill hud-bar-fill--air" style="width: 40%;"></div>
                 </div>
               </div>
             </div>
@@ -451,6 +454,19 @@
             <span id="hud-checkpoint-eyebrow" class="hud-label">Checkpoint Reached</span>
             <strong id="hud-checkpoint-title" class="checkpoint-toast-title">Calder Shoal (1/6)</strong>
           </div>
+        </div>
+
+        <!-- Air Pressure Status Message Banner (Max / Low Pressure Alert) -->
+        <div
+          id="hud-pressure-toast"
+          class="hud-plaque hud-pressure-toast is-hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <span id="hud-pressure-toast-icon" class="pressure-toast-icon" aria-hidden="true">◈</span>
+          <span id="hud-pressure-toast-text" class="pressure-toast-text">
+            Maximum Air Pressure Reached (100%)
+          </span>
         </div>
 
         <!-- Interactive 2D Bellows Rig Machine (Bottom-Right Engine Deck) -->

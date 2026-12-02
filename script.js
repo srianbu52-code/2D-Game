@@ -1186,12 +1186,30 @@
   }
 
   /**
-   * Manages the Player Heads-Up Display (HUD) and exposes dynamic update methods.
-   * Holds sample defaults until actual gameplay mechanics are wired in.
+   * Centralized game state factory shared across HUD, Bellows Rig, and Air Pressure systems.
+   */
+  const createInitialGameState = () => ({
+    level: 3,
+    airPressure: 40,
+    airPressureMax: 100,
+    forgeTemp: 64,
+    forgeTempMax: 100,
+    energy: 85,
+    energyMax: 100,
+    progress: 0,
+    phase: "Expansion",
+    bellowsActive: false,
+    bellowsPumpCount: 0,
+    usingStoredAir: false,
+  });
+
+  /**
+   * Manages the Player Heads-Up Display (HUD) backed by the centralized game state.
    */
   class PlayerHUD {
-    constructor(container) {
+    constructor(container, gameState) {
       this.container = container;
+      this.state = gameState;
       this.root = document.getElementById("game-hud");
       this.elements = {
         levelValue: document.getElementById("hud-level-value"),
@@ -1204,24 +1222,14 @@
         energyValue: document.getElementById("hud-energy-value"),
         energyTrack: document.getElementById("hud-energy-track"),
         energyFill: document.getElementById("hud-energy-fill"),
+        airCard: document.getElementById("hud-air-card"),
+        airStateTag: document.getElementById("hud-air-state-tag"),
         airValue: document.getElementById("hud-air-value"),
         airTrack: document.getElementById("hud-air-track"),
         airFill: document.getElementById("hud-air-fill"),
         forgeValue: document.getElementById("hud-forge-value"),
         forgeTrack: document.getElementById("hud-forge-track"),
         forgeFill: document.getElementById("hud-forge-fill"),
-      };
-
-      this.state = {
-        level: 3,
-        airPressure: 72,
-        airPressureMax: 100,
-        forgeTemp: 64,
-        forgeTempMax: 100,
-        energy: 85,
-        energyMax: 100,
-        progress: 58,
-        phase: "Expansion",
       };
 
       this.update(this.state);
@@ -1282,8 +1290,27 @@
       );
       this.state.airPressure = safeVal;
       this.state.airPressureMax = safeMax;
+
+      const roundedPct = Math.round(pct);
+      const isLow = roundedPct <= 25;
+      const isMax = roundedPct >= 100;
+      const isUsing = Boolean(this.state.usingStoredAir && safeVal > 0);
+
       if (this.elements.airValue) {
-        this.elements.airValue.textContent = `${Math.round(pct)}%`;
+        this.elements.airValue.textContent = `${roundedPct}%`;
+      }
+      if (this.elements.airCard) {
+        this.elements.airCard.classList.toggle("is-low-pressure", isLow);
+        this.elements.airCard.classList.toggle("is-max-pressure", isMax);
+        this.elements.airCard.classList.toggle("is-using-air", isUsing);
+      }
+      if (this.elements.airStateTag) {
+        const tag = this.elements.airStateTag;
+        tag.classList.toggle("is-hidden", !isLow && !isMax);
+        tag.classList.toggle("is-low", isLow);
+        tag.classList.toggle("is-max", isMax);
+        if (isLow) tag.textContent = "LOW";
+        else if (isMax) tag.textContent = "MAX";
       }
       return safeVal;
     }
@@ -1833,6 +1860,10 @@
       this.hud.setProgress(Math.round(progressRatio * 100));
     }
 
+    getSpeedRatio() {
+      return Math.min(1, Math.hypot(this.vel.x, this.vel.y) / this.maxSpeed);
+    }
+
     getState() {
       return {
         pos: { x: Math.round(this.pos.x), y: Math.round(this.pos.y) },
@@ -1846,12 +1877,13 @@
 
   /**
    * Interactive 2D Bellows Rig Machine.
-   * Tracks pumping actions, drives mechanical animations & Active/Inactive status,
-   * and exposes clean hooks for connecting the Air Pressure system in the next stage.
+   * Uses the centralized gameState for pump count and active state,
+   * drives mechanical animations, and notifies AirPressureSystem on every pump.
    */
   class BellowsRig {
-    constructor(sound) {
+    constructor(sound, gameState) {
       this.sound = sound;
+      this.gameState = gameState;
       this.elements = {
         rig: document.getElementById("bellows-rig"),
         operateBtn: document.getElementById("btn-operate-bellows"),
@@ -1860,8 +1892,6 @@
         pumpCount: document.getElementById("bellows-pump-count"),
       };
 
-      this.pumpCount = 0;
-      this.active = false;
       this.activeTimer = 0;
       this.strokeDuration = 0.78;
       this.pumpListeners = new Set();
@@ -1873,8 +1903,8 @@
      * Trigger one mechanical bellows pump stroke.
      */
     operate() {
-      this.pumpCount += 1;
-      this.active = true;
+      this.gameState.bellowsPumpCount += 1;
+      this.gameState.bellowsActive = true;
       this.activeTimer = this.strokeDuration;
 
       this.restartPumpAnimation();
@@ -1882,9 +1912,9 @@
       this.sound.playBellowsPump();
 
       const payload = {
-        pumpCount: this.pumpCount,
-        active: this.active,
-        pressureImpulse: 12,
+        pumpCount: this.gameState.bellowsPumpCount,
+        active: this.gameState.bellowsActive,
+        pressureImpulse: 15,
         timestamp: Date.now(),
       };
 
@@ -1910,12 +1940,12 @@
     }
 
     step(dt) {
-      if (!this.active) {
+      if (!this.gameState.bellowsActive) {
         return;
       }
       this.activeTimer = Math.max(0, this.activeTimer - dt);
       if (this.activeTimer === 0) {
-        this.active = false;
+        this.gameState.bellowsActive = false;
         if (this.elements.rig) {
           this.elements.rig.classList.remove("is-pumping");
         }
@@ -1925,24 +1955,25 @@
 
     syncUI() {
       const { rig, statusBadge, statusText, pumpCount } = this.elements;
+      const isActive = this.gameState.bellowsActive;
 
       if (rig) {
-        rig.classList.toggle("is-active", this.active);
+        rig.classList.toggle("is-active", isActive);
       }
       if (statusBadge) {
-        statusBadge.classList.toggle("is-active", this.active);
-        statusBadge.classList.toggle("is-inactive", !this.active);
+        statusBadge.classList.toggle("is-active", isActive);
+        statusBadge.classList.toggle("is-inactive", !isActive);
       }
       if (statusText) {
-        statusText.textContent = this.active ? "Active" : "Inactive";
+        statusText.textContent = isActive ? "Active" : "Inactive";
       }
       if (pumpCount) {
-        pumpCount.textContent = String(this.pumpCount);
+        pumpCount.textContent = String(this.gameState.bellowsPumpCount);
       }
     }
 
     /**
-     * Register a callback for future Air Pressure integration.
+     * Register a callback for Air Pressure integration.
      */
     onPump(callback) {
       if (typeof callback === "function") {
@@ -1952,8 +1983,8 @@
     }
 
     reset() {
-      this.pumpCount = 0;
-      this.active = false;
+      this.gameState.bellowsPumpCount = 0;
+      this.gameState.bellowsActive = false;
       this.activeTimer = 0;
       if (this.elements.rig) {
         this.elements.rig.classList.remove("is-pumping");
@@ -1963,8 +1994,128 @@
 
     getState() {
       return {
-        active: this.active,
-        pumpCount: this.pumpCount,
+        active: this.gameState.bellowsActive,
+        pumpCount: this.gameState.bellowsPumpCount,
+      };
+    }
+  }
+
+  /**
+   * Centralized Air Pressure Management System.
+   * Connects to BellowsRig pump strokes, enforces 0%-100% bounds, shows low/max feedback,
+   * and applies gradual pressure reduction whenever stored air is used.
+   */
+  class AirPressureSystem {
+    constructor(gameState, hud, bellows, player) {
+      this.gameState = gameState;
+      this.hud = hud;
+      this.bellows = bellows;
+      this.player = player;
+
+      this.minPressure = 0;
+      this.maxPressure = 100;
+      this.lowThreshold = 25;
+      this.defaultPumpGain = 15;
+      this.drainRatePerSec = 6.5;
+
+      this.manualConsuming = false;
+      this.toastTimer = 0;
+
+      this.elements = {
+        toast: document.getElementById("hud-pressure-toast"),
+        toastText: document.getElementById("hud-pressure-toast-text"),
+      };
+
+      this.bellows.onPump((payload) => {
+        this.handlePump(payload?.pressureImpulse ?? this.defaultPumpGain);
+      });
+
+      this.setPressure(this.gameState.airPressure);
+    }
+
+    clamp(value) {
+      const num = Number(value);
+      if (Number.isNaN(num)) return this.minPressure;
+      return Math.max(this.minPressure, Math.min(this.maxPressure, num));
+    }
+
+    handlePump(gain = this.defaultPumpGain) {
+      const next = this.clamp(this.gameState.airPressure + gain);
+      this.setPressure(next);
+
+      if (next >= this.maxPressure) {
+        this.showMaxPressureMessage();
+      }
+      return next;
+    }
+
+    setPressure(value) {
+      const clamped = this.clamp(value);
+      this.gameState.airPressureMax = this.maxPressure;
+      this.hud.setAirPressure(clamped, this.maxPressure);
+
+      window.dispatchEvent(
+        new CustomEvent("compassBellows:airPressure", {
+          detail: this.getState(),
+        })
+      );
+      return clamped;
+    }
+
+    useAir(amount) {
+      const drain = Math.max(0, Number(amount) || 0);
+      return this.setPressure(this.gameState.airPressure - drain);
+    }
+
+    setConsuming(isConsuming) {
+      this.manualConsuming = Boolean(isConsuming);
+    }
+
+    showMaxPressureMessage() {
+      const { toast, toastText } = this.elements;
+      if (!toast) return;
+      if (toastText) {
+        toastText.textContent = "Maximum Air Pressure Reached (100%)";
+      }
+      toast.classList.remove("is-hidden");
+      this.toastTimer = 2.6;
+    }
+
+    step(dt, isHudActive = false) {
+      if (this.toastTimer > 0) {
+        this.toastTimer = Math.max(0, this.toastTimer - dt);
+        if (this.toastTimer === 0 && this.elements.toast) {
+          this.elements.toast.classList.add("is-hidden");
+        }
+      }
+
+      const speedRatio = isHudActive && this.player ? this.player.getSpeedRatio() : 0;
+      const isConsuming =
+        isHudActive &&
+        (speedRatio > 0.02 || this.manualConsuming) &&
+        this.gameState.airPressure > this.minPressure;
+
+      if (this.gameState.usingStoredAir !== isConsuming) {
+        this.gameState.usingStoredAir = isConsuming;
+        this.hud.setAirPressure(this.gameState.airPressure, this.maxPressure);
+      }
+
+      if (isConsuming) {
+        const factor = speedRatio > 0.02 ? speedRatio : 1;
+        this.setPressure(this.gameState.airPressure - this.drainRatePerSec * factor * dt);
+      }
+    }
+
+    getState() {
+      const pressure = Math.round(this.gameState.airPressure);
+      return {
+        airPressure: this.gameState.airPressure,
+        percentage: pressure,
+        min: this.minPressure,
+        max: this.maxPressure,
+        isLow: pressure <= this.lowThreshold,
+        isMax: pressure >= this.maxPressure,
+        usingStoredAir: this.gameState.usingStoredAir,
       };
     }
   }
@@ -1975,15 +2126,17 @@
   class CompassBellowsApp {
     constructor() {
       this.state = GameState.BOOT;
+      this.gameState = createInitialGameState();
       this.elements = this.queryElements();
       this.ctx = this.elements.canvas.getContext("2d");
 
       this.sound = new SoundManager();
       this.mapRenderer = new OceanMapRenderer(this.ctx);
-      this.hud = new PlayerHUD(this.elements.container);
+      this.hud = new PlayerHUD(this.elements.container, this.gameState);
       this.compass = new CompassNavigator(this.mapRenderer);
       this.player = new PlayerController(this.mapRenderer, this.compass, this.hud, this.sound);
-      this.bellows = new BellowsRig(this.sound);
+      this.bellows = new BellowsRig(this.sound, this.gameState);
+      this.airPressure = new AirPressureSystem(this.gameState, this.hud, this.bellows, this.player);
 
       this.assets = {
         images: new Map(),
@@ -2351,6 +2504,7 @@
       const reduceMotion = this.reduceMotionQuery.matches;
       this.player.step(dt, reduceMotion);
       this.bellows.step(dt);
+      this.airPressure.step(dt, this.state === GameState.HUD && !this.activeModal);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }

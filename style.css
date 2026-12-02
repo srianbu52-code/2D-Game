@@ -1364,6 +1364,70 @@ body {
 .hud-bar-fill--air {
   background: linear-gradient(90deg, #155c8a 0%, #2e9bb8 55%, #84e6ec 100%);
   box-shadow: 0 0 12px rgba(86, 194, 196, 0.45);
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+}
+
+/* Air Pressure Dynamic Feedback States */
+.hud-air-label-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-air-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.hud-air-tag.is-hidden {
+  display: none;
+}
+
+.hud-air-tag.is-low {
+  background: rgba(227, 90, 60, 0.25);
+  border: 1px solid rgba(255, 118, 86, 0.72);
+  color: #ff9c82;
+}
+
+.hud-air-tag.is-max {
+  background: rgba(86, 194, 196, 0.24);
+  border: 1px solid rgba(143, 242, 244, 0.72);
+  color: #9ff7f9;
+}
+
+.hud-gauge-card.is-low-pressure {
+  border-color: rgba(255, 112, 78, 0.85);
+  animation: low-pressure-pulse 1.25s ease-in-out infinite;
+}
+
+.hud-gauge-card.is-low-pressure .hud-icon--air {
+  color: #ff8e72;
+}
+
+.hud-gauge-card.is-low-pressure .hud-bar-fill--air {
+  background: linear-gradient(90deg, #8f2218 0%, #d94c2c 55%, #ff9369 100%);
+  box-shadow: 0 0 12px rgba(255, 108, 72, 0.6);
+}
+
+.hud-gauge-card.is-max-pressure {
+  border-color: rgba(126, 227, 234, 0.82);
+  box-shadow:
+    0 10px 24px rgba(1, 7, 15, 0.62),
+    0 0 20px rgba(86, 194, 196, 0.28),
+    inset 0 1px 0 rgba(143, 242, 244, 0.32);
+}
+
+.hud-gauge-card.is-max-pressure .hud-bar-fill--air {
+  background: linear-gradient(90deg, #1d8a98 0%, #56d4d8 55%, #b9fcfd 100%);
+  box-shadow: 0 0 14px rgba(143, 242, 244, 0.65);
+}
+
+.hud-gauge-card.is-using-air {
+  border-color: rgba(86, 194, 196, 0.62);
 }
 
 .hud-bar-fill--forge {
@@ -1600,6 +1664,48 @@ body {
   font-size: clamp(0.82rem, 1.05vw, 0.96rem);
   color: var(--brass-light);
   letter-spacing: 0.05em;
+}
+
+/* Air Pressure Status Toast */
+.hud-pressure-toast {
+  position: absolute;
+  bottom: clamp(78px, 12vh, 98px);
+  left: 50%;
+  transform: translate(-50%, 0) scale(1);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-color: rgba(126, 227, 234, 0.72);
+  box-shadow:
+    0 10px 24px rgba(1, 7, 15, 0.7),
+    0 0 20px rgba(86, 194, 196, 0.26);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: none;
+  transition:
+    opacity var(--transition-ui),
+    transform var(--transition-ui),
+    visibility var(--transition-ui);
+}
+
+.hud-pressure-toast.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 8px) scale(0.97);
+}
+
+.pressure-toast-icon {
+  color: #8ff2f4;
+  font-size: 0.9rem;
+}
+
+.pressure-toast-text {
+  font-family: var(--font-display);
+  font-size: clamp(0.76rem, 0.96vw, 0.88rem);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--brass-light);
 }
 
 /* ==========================================================================
@@ -1969,6 +2075,20 @@ body {
   }
 }
 
+@keyframes low-pressure-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 10px 24px rgba(1, 7, 15, 0.62),
+      0 0 10px rgba(255, 112, 78, 0.25);
+  }
+  50% {
+    box-shadow:
+      0 10px 24px rgba(1, 7, 15, 0.62),
+      0 0 22px rgba(255, 112, 78, 0.6);
+  }
+}
+
 @keyframes beacon-pulse {
   0%,
   100% {
@@ -2036,6 +2156,7 @@ body {
   .menu-compass,
   .menu-shell,
   .dest-bug-beacon,
+  .hud-gauge-card.is-low-pressure,
   .hud-bar-fill::after,
   .bellows-rig.is-pumping .bellows-folds,
   .bellows-rig.is-pumping .bellows-top-plate,
