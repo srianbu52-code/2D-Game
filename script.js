@@ -173,6 +173,14 @@
       }
       this.playTone(210, 0.12, "triangle", 0.05, 165);
     }
+
+    playForgeStoke() {
+      if (!this.enabled) {
+        return;
+      }
+      this.playTone(130, 0.24, "sawtooth", 0.03, 210);
+      this.playTone(320, 0.2, "triangle", 0.04, 480);
+    }
   }
 
   /**
@@ -1206,8 +1214,10 @@
     level: 3,
     airPressure: 40,
     airPressureMax: 100,
-    forgeTemp: 64,
-    forgeTempMax: 100,
+    forgeTemp: 650,
+    forgeTempMin: 100,
+    forgeTempMax: 1200,
+    forgeTargetTemp: 750,
     energy: 85,
     energyMax: 100,
     progress: 0,
@@ -1245,6 +1255,9 @@
         airValue: document.getElementById("hud-air-value"),
         airTrack: document.getElementById("hud-air-track"),
         airFill: document.getElementById("hud-air-fill"),
+        forgeCard: document.getElementById("hud-forge-card"),
+        forgeStateTag: document.getElementById("hud-forge-state-tag"),
+        forgeTargetMarker: document.getElementById("hud-forge-target-marker"),
         forgeValue: document.getElementById("hud-forge-value"),
         forgeTrack: document.getElementById("hud-forge-track"),
         forgeFill: document.getElementById("hud-forge-fill"),
@@ -1333,18 +1346,57 @@
       return safeVal;
     }
 
-    setForgeTemperature(value, max = this.state.forgeTempMax) {
-      const { safeVal, safeMax, pct } = this.updateBarGauge(
-        this.elements.forgeTrack,
-        this.elements.forgeFill,
-        value,
-        max
-      );
+    setForgeTemperature(
+      value,
+      min = this.state.forgeTempMin,
+      max = this.state.forgeTempMax,
+      target = this.state.forgeTargetTemp
+    ) {
+      const safeMin = Number(min) || 100;
+      const safeMax = Math.max(safeMin + 1, Number(max) || 1200);
+      const safeVal = this.clamp(value, safeMin, safeMax);
+      const span = safeMax - safeMin;
+      const pct = ((safeVal - safeMin) / span) * 100;
+      const targetPct = this.clamp(((Number(target) - safeMin) / span) * 100, 0, 100);
+
       this.state.forgeTemp = safeVal;
+      this.state.forgeTempMin = safeMin;
       this.state.forgeTempMax = safeMax;
-      if (this.elements.forgeValue) {
-        this.elements.forgeValue.textContent = `${Math.round(pct)}%`;
+      this.state.forgeTargetTemp = Number(target) || 750;
+
+      if (this.elements.forgeFill) {
+        this.elements.forgeFill.style.width = `${pct.toFixed(1)}%`;
       }
+      if (this.elements.forgeTrack) {
+        this.elements.forgeTrack.setAttribute("aria-valuemin", String(safeMin));
+        this.elements.forgeTrack.setAttribute("aria-valuemax", String(safeMax));
+        this.elements.forgeTrack.setAttribute("aria-valuenow", String(Math.round(safeVal)));
+      }
+      if (this.elements.forgeTargetMarker) {
+        this.elements.forgeTargetMarker.style.left = `${targetPct.toFixed(1)}%`;
+        this.elements.forgeTargetMarker.setAttribute("title", `Target: ${Math.round(this.state.forgeTargetTemp)}°C`);
+      }
+      if (this.elements.forgeValue) {
+        this.elements.forgeValue.textContent = `${Math.round(safeVal)}°C`;
+      }
+
+      const isLow = safeVal < 600;
+      const isHigh = safeVal > 900;
+      const isStable = !isLow && !isHigh;
+
+      if (this.elements.forgeCard) {
+        this.elements.forgeCard.classList.toggle("is-forge-low", isLow);
+        this.elements.forgeCard.classList.toggle("is-forge-stable", isStable);
+        this.elements.forgeCard.classList.toggle("is-forge-high", isHigh);
+      }
+      if (this.elements.forgeStateTag) {
+        const tag = this.elements.forgeStateTag;
+        tag.classList.toggle("is-low", isLow);
+        tag.classList.toggle("is-stable", isStable);
+        tag.classList.toggle("is-high", isHigh);
+        tag.textContent = isLow ? "LOW" : isHigh ? "HIGH" : "STABLE";
+      }
+
       return safeVal;
     }
 
@@ -1413,7 +1465,9 @@
       if (data.forgeTemp !== undefined || data.forgeTempMax !== undefined) {
         this.setForgeTemperature(
           data.forgeTemp !== undefined ? data.forgeTemp : this.state.forgeTemp,
-          data.forgeTempMax !== undefined ? data.forgeTempMax : this.state.forgeTempMax
+          this.state.forgeTempMin,
+          data.forgeTempMax !== undefined ? data.forgeTempMax : this.state.forgeTempMax,
+          this.state.forgeTargetTemp
         );
       }
       if (data.energy !== undefined || data.energyMax !== undefined) {
@@ -2255,6 +2309,33 @@
       return drain;
     }
 
+    /**
+     * Draw up to `amount` stored air across all available bladders.
+     */
+    consumeAnyStoredAir(amount) {
+      let remainingNeed = Math.max(0, Number(amount) || 0);
+      let totalDrawn = 0;
+
+      for (const bladder of this.gameState.airBladders) {
+        if (remainingNeed <= 0) break;
+        if (bladder.stored <= 0) continue;
+
+        const take = Math.min(bladder.stored, remainingNeed);
+        bladder.stored = Math.max(0, bladder.stored - take);
+        remainingNeed -= take;
+        totalDrawn += take;
+
+        if (bladder.stored <= 0) {
+          this.airPressure.showMessage(`${bladder.label} Empty (0%)`);
+        }
+      }
+
+      if (totalDrawn > 0) {
+        this.syncUI();
+      }
+      return totalDrawn;
+    }
+
     triggerFillAnimation(bladderId) {
       const ui = this.elements.bladders.get(bladderId);
       if (ui?.card) {
@@ -2354,6 +2435,180 @@
   }
 
   /**
+   * Forge Temperature Management System.
+   * Connects to AirBladderSystem to consume stored compressed air when heating,
+   * enforces min/max Celsius bounds, updates flame visuals, and cools gradually
+   * when no compressed air is supplied.
+   */
+  class ForgeSystem {
+    constructor(gameState, hud, airBladders, airPressure, sound) {
+      this.gameState = gameState;
+      this.hud = hud;
+      this.airBladders = airBladders;
+      this.airPressure = airPressure;
+      this.sound = sound;
+
+      this.minTemp = 100;
+      this.maxTemp = 1200;
+      this.targetTemp = 750;
+      this.lowThreshold = 600;
+      this.highThreshold = 900;
+      this.airCostPerStoke = 12;
+      this.heatPerFullStoke = 120;
+      this.coolRatePerSec = 14;
+
+      this.stokeTimer = 0;
+      this.lastBand = null;
+
+      this.elements = {
+        furnace: document.getElementById("forge-furnace"),
+        statusBadge: document.getElementById("forge-status-badge"),
+        statusText: document.getElementById("forge-status-text"),
+        tempCelsius: document.getElementById("forge-temp-celsius"),
+        targetValue: document.getElementById("forge-target-value"),
+        statusMessage: document.getElementById("forge-status-message"),
+        stokeBtn: document.getElementById("btn-stoke-forge"),
+      };
+
+      this.setTemperature(this.gameState.forgeTemp);
+    }
+
+    clamp(value) {
+      const num = Number(value);
+      if (Number.isNaN(num)) return this.minTemp;
+      return Math.max(this.minTemp, Math.min(this.maxTemp, num));
+    }
+
+    getBand(temp = this.gameState.forgeTemp) {
+      if (temp < this.lowThreshold) return "low";
+      if (temp > this.highThreshold) return "high";
+      return "stable";
+    }
+
+    /**
+     * Draw stored compressed air from AirBladderSystem to stoke and heat the forge.
+     */
+    stoke() {
+      const airUsed = this.airBladders.consumeAnyStoredAir(this.airCostPerStoke);
+      if (airUsed <= 0) {
+        this.sound.playWarning();
+        this.airPressure.showMessage("No Stored Air in Bladders — Fill Bladders First!");
+        if (this.elements.statusMessage) {
+          this.elements.statusMessage.textContent = "No Stored Air — Fill Bladders";
+        }
+        return { heated: false, airUsed: 0, forgeTemp: this.gameState.forgeTemp };
+      }
+
+      const heatGain = (airUsed / this.airCostPerStoke) * this.heatPerFullStoke;
+      const nextTemp = this.setTemperature(this.gameState.forgeTemp + heatGain);
+
+      this.stokeTimer = 0.58;
+      if (this.elements.furnace) {
+        this.elements.furnace.classList.remove("is-stoking");
+        void this.elements.furnace.offsetWidth;
+        this.elements.furnace.classList.add("is-stoking");
+      }
+      this.sound.playForgeStoke();
+
+      if (nextTemp >= this.maxTemp) {
+        this.airPressure.showMessage(`Forge at Maximum Limit (${this.maxTemp}°C)!`);
+      }
+
+      return { heated: true, airUsed, forgeTemp: nextTemp };
+    }
+
+    setTemperature(value) {
+      const clamped = this.clamp(value);
+      this.hud.setForgeTemperature(clamped, this.minTemp, this.maxTemp, this.targetTemp);
+      this.syncUI();
+
+      const band = this.getBand(clamped);
+      if (this.lastBand !== null && this.lastBand !== band) {
+        if (band === "low") {
+          this.airPressure.showMessage(`Forge Temp Too Low (${Math.round(clamped)}°C)`);
+        } else if (band === "high") {
+          this.airPressure.showMessage(`Forge Temp Too High (${Math.round(clamped)}°C)`);
+        }
+      }
+      this.lastBand = band;
+
+      window.dispatchEvent(
+        new CustomEvent("compassBellows:forgeTemp", {
+          detail: this.getState(),
+        })
+      );
+      return clamped;
+    }
+
+    step(dt, isHudActive = false) {
+      if (this.stokeTimer > 0) {
+        this.stokeTimer = Math.max(0, this.stokeTimer - dt);
+        if (this.stokeTimer === 0 && this.elements.furnace) {
+          this.elements.furnace.classList.remove("is-stoking");
+        }
+      }
+
+      if (!isHudActive || this.stokeTimer > 0) {
+        return;
+      }
+
+      // Gradually decrease temperature when compressed air is not supplied
+      if (this.gameState.forgeTemp > this.minTemp) {
+        this.setTemperature(this.gameState.forgeTemp - this.coolRatePerSec * dt);
+      }
+    }
+
+    syncUI() {
+      const temp = this.gameState.forgeTemp;
+      const band = this.getBand(temp);
+      const heatRatio = (temp - this.minTemp) / (this.maxTemp - this.minTemp);
+      const { furnace, statusBadge, statusText, tempCelsius, targetValue, statusMessage } =
+        this.elements;
+
+      if (furnace) {
+        furnace.style.setProperty("--forge-heat", heatRatio.toFixed(3));
+        furnace.classList.toggle("is-low", band === "low");
+        furnace.classList.toggle("is-stable", band === "stable");
+        furnace.classList.toggle("is-high", band === "high");
+      }
+      if (statusBadge) {
+        statusBadge.classList.toggle("is-low", band === "low");
+        statusBadge.classList.toggle("is-stable", band === "stable");
+        statusBadge.classList.toggle("is-high", band === "high");
+      }
+      if (statusText) {
+        statusText.textContent = band === "low" ? "Too Low" : band === "high" ? "Too High" : "Stable";
+      }
+      if (tempCelsius) {
+        tempCelsius.textContent = `${Math.round(temp)}°C`;
+      }
+      if (targetValue) {
+        targetValue.textContent = `${this.targetTemp}°C`;
+      }
+      if (statusMessage) {
+        statusMessage.textContent =
+          band === "low"
+            ? "Temp Too Low — Supply Stored Air"
+            : band === "high"
+              ? "Temp Too High — Halt Air Supply!"
+              : "Temp Stable · Optimal Range";
+      }
+    }
+
+    getState() {
+      const temp = Math.round(this.gameState.forgeTemp);
+      return {
+        temperature: this.gameState.forgeTemp,
+        celsius: temp,
+        min: this.minTemp,
+        max: this.maxTemp,
+        target: this.targetTemp,
+        status: this.getBand(this.gameState.forgeTemp),
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -2371,6 +2626,13 @@
       this.bellows = new BellowsRig(this.sound, this.gameState);
       this.airPressure = new AirPressureSystem(this.gameState, this.hud, this.bellows, this.player);
       this.airBladders = new AirBladderSystem(this.gameState, this.airPressure, this.sound);
+      this.forge = new ForgeSystem(
+        this.gameState,
+        this.hud,
+        this.airBladders,
+        this.airPressure,
+        this.sound
+      );
 
       this.assets = {
         images: new Map(),
@@ -2568,6 +2830,13 @@
         });
       });
 
+      const stokeForgeBtn = this.forge.elements.stokeBtn;
+      if (stokeForgeBtn) {
+        stokeForgeBtn.addEventListener("click", () => {
+          this.forge.stoke();
+        });
+      }
+
       // Close modal buttons & backdrop click
       Object.values(modals).forEach((modalEl) => {
         if (!modalEl) return;
@@ -2747,6 +3016,7 @@
       this.bellows.step(dt);
       this.airPressure.step(dt, this.state === GameState.HUD && !this.activeModal);
       this.airBladders.step(dt);
+      this.forge.step(dt, this.state === GameState.HUD && !this.activeModal);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }
