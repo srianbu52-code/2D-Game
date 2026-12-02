@@ -1495,16 +1495,15 @@ body {
 }
 
 /* ==========================================================================
-   2D Industrial Forge / Furnace Bay (Top-Left Deck)
+   2D Linked Hearths Furnace Array & Combined Dashboard (Top-Left Deck)
    ========================================================================== */
 
 .forge-furnace {
-  --forge-heat: 0.5;
   position: absolute;
-  left: clamp(16px, 2.2vw, 28px);
-  top: clamp(72px, 10.6vh, 88px);
+  left: clamp(16px, 2vw, 26px);
+  top: clamp(68px, 10vh, 84px);
   z-index: 15;
-  width: clamp(188px, 15.6vw, 224px);
+  width: clamp(296px, 25.5vw, 354px);
   padding: clamp(7px, 1vh, 10px) clamp(9px, 1vw, 12px);
   display: flex;
   flex-direction: column;
@@ -1514,19 +1513,11 @@ body {
     box-shadow var(--transition-ui);
 }
 
-.forge-furnace.is-stable {
-  border-color: rgba(240, 207, 139, 0.62);
-}
-
-.forge-furnace.is-high {
-  border-color: rgba(255, 108, 72, 0.85);
+.forge-furnace.is-objective-complete {
+  border-color: rgba(114, 224, 180, 0.8);
   box-shadow:
     0 12px 28px rgba(1, 7, 15, 0.72),
-    0 0 22px rgba(255, 98, 56, 0.34);
-}
-
-.forge-furnace.is-low {
-  border-color: rgba(120, 192, 245, 0.5);
+    0 0 22px rgba(90, 212, 157, 0.25);
 }
 
 .forge-header {
@@ -1586,168 +1577,339 @@ body {
   box-shadow: 0 0 10px rgba(255, 91, 59, 0.95);
 }
 
-.forge-stage {
-  position: relative;
-  width: 100%;
-  padding: 3px 4px 1px;
+/* Combined Dashboard Strip */
+.hearths-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 7px;
   border-radius: 7px;
-  background: radial-gradient(circle at 50% 62%, rgba(255, 118, 52, calc(0.08 + var(--forge-heat) * 0.24)) 0%, rgba(4, 14, 26, 0.82) 78%);
-  border: 1px solid rgba(212, 169, 98, 0.24);
+  background: rgba(4, 14, 27, 0.75);
+  border: 1px solid rgba(212, 169, 98, 0.2);
 }
 
-.forge-svg {
+.dashboard-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.dash-pill {
+  text-align: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: clamp(0.56rem, 0.68vw, 0.64rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(212, 169, 98, 0.2);
+}
+
+.dash-pill.is-low {
+  background: rgba(66, 135, 195, 0.2);
+  border-color: rgba(120, 192, 245, 0.55);
+  color: #9dd4ff;
+}
+
+.dash-pill.is-stable {
+  background: rgba(86, 194, 154, 0.18);
+  border-color: rgba(114, 224, 180, 0.55);
+  color: #a4f5d3;
+}
+
+.dash-pill.is-high {
+  background: rgba(235, 74, 48, 0.24);
+  border-color: rgba(255, 118, 86, 0.7);
+  color: #ff9f84;
+}
+
+.dashboard-objective {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dashboard-obj-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dashboard-obj-label {
+  font-size: clamp(0.56rem, 0.68vw, 0.64rem);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-parchment);
+}
+
+.dashboard-obj-pct {
+  font-size: clamp(0.58rem, 0.7vw, 0.66rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-light);
+}
+
+.hud-bar-track--objective {
+  height: 5px;
+}
+
+.hud-bar-fill--objective {
+  background: linear-gradient(90deg, #2d8a68 0%, #5ad49d 60%, #b7fce0 100%);
+  box-shadow: 0 0 8px rgba(90, 212, 157, 0.55);
+  transition: width 160ms linear;
+}
+
+/* Shared Brass Manifold Pipe Bar */
+.hearths-manifold-bar {
+  position: relative;
+  height: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 28px;
+}
+
+.hearths-manifold-line {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  height: 3px;
+  background: linear-gradient(180deg, #f0cf8b 0%, #7c5621 100%);
+  border-radius: 2px;
+}
+
+.hearths-manifold-node {
+  position: relative;
+  z-index: 1;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f0cf8b;
+  border: 1.5px solid #071a2e;
+}
+
+/* Three Linked Hearths Grid */
+.hearths-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.hearth-unit {
+  --hearth-heat: 0.5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 5px 6px;
+  border-radius: 7px;
+  background: rgba(4, 14, 27, 0.78);
+  border: 1px solid rgba(212, 169, 98, 0.24);
+  transition:
+    border-color var(--transition-ui),
+    box-shadow var(--transition-ui);
+}
+
+.hearth-unit.is-stable {
+  border-color: rgba(114, 224, 180, 0.5);
+}
+
+.hearth-unit.needs-attention.is-low {
+  border-color: rgba(110, 185, 240, 0.85);
+  animation: hearth-attn-low 1.2s ease-in-out infinite;
+}
+
+.hearth-unit.needs-attention.is-high {
+  border-color: rgba(255, 102, 66, 0.9);
+  animation: low-pressure-pulse 1.05s ease-in-out infinite;
+}
+
+.hearth-unit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.hearth-name {
+  font-family: var(--font-display);
+  font-size: clamp(0.56rem, 0.68vw, 0.66rem);
+  font-weight: 700;
+  color: var(--text-parchment);
+}
+
+.hearth-badge {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.48rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.hearth-badge.is-low {
+  background: rgba(66, 135, 195, 0.24);
+  border: 1px solid rgba(120, 192, 245, 0.65);
+  color: #9dd4ff;
+}
+
+.hearth-badge.is-stable {
+  background: rgba(86, 194, 154, 0.2);
+  border: 1px solid rgba(114, 224, 180, 0.6);
+  color: #a4f5d3;
+}
+
+.hearth-badge.is-high {
+  background: rgba(235, 74, 48, 0.28);
+  border: 1px solid rgba(255, 118, 86, 0.78);
+  color: #ff9f84;
+}
+
+.hearth-firebox {
+  width: 100%;
+  border-radius: 5px;
+  padding: 2px;
+  background: radial-gradient(circle at 50% 65%, rgba(255, 118, 52, calc(0.08 + var(--hearth-heat) * 0.26)) 0%, rgba(4, 12, 24, 0.85) 80%);
+  border: 1px solid rgba(212, 169, 98, 0.2);
+}
+
+.hearth-svg {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
 }
 
-.forge-hearth-glow {
-  opacity: calc(0.25 + var(--forge-heat) * 0.75);
-  transform-origin: 105px 78px;
+.hearth-svg .forge-hearth-glow {
+  opacity: calc(0.22 + var(--hearth-heat) * 0.78);
+  transform-origin: 45px 44px;
   animation: forge-glow-breathe 1.8s ease-in-out infinite;
 }
 
-.forge-flames {
-  transform-origin: 105px 92px;
-  transform: scale(calc(0.45 + var(--forge-heat) * 0.65));
-  transition: transform 280ms ease-out;
+.hearth-svg .forge-flames {
+  transform-origin: 45px 54px;
+  transform: scale(calc(0.4 + var(--hearth-heat) * 0.72));
+  transition: transform 260ms ease-out;
 }
 
-.flame-outer {
+.hearth-svg .flame-outer {
   fill: #e85d26;
-  transform-origin: 105px 92px;
-  animation: forge-flame-flicker 950ms ease-in-out infinite;
+  transform-origin: 45px 54px;
+  animation: forge-flame-flicker 920ms ease-in-out infinite;
 }
 
-.flame-mid {
+.hearth-svg .flame-mid {
   fill: #ffa036;
-  transform-origin: 105px 92px;
-  animation: forge-flame-flicker 720ms ease-in-out infinite reverse;
+  transform-origin: 45px 54px;
+  animation: forge-flame-flicker 700ms ease-in-out infinite reverse;
 }
 
-.flame-core {
+.hearth-svg .flame-core {
   fill: #fff1a6;
-  transform-origin: 105px 92px;
-  animation: forge-flame-flicker 560ms ease-in-out infinite;
+  transform-origin: 45px 54px;
+  animation: forge-flame-flicker 540ms ease-in-out infinite;
 }
 
-.forge-spark {
+.hearth-spark {
   fill: #ffbe5c;
   opacity: 0;
 }
 
-.forge-furnace.is-stable .forge-spark,
-.forge-furnace.is-high .forge-spark,
-.forge-furnace.is-stoking .forge-spark {
-  animation: forge-spark-rise 1.4s ease-out infinite;
+.hearth-unit.is-stable .hearth-spark,
+.hearth-unit.is-high .hearth-spark,
+.hearth-unit.is-stoking .hearth-spark {
+  animation: forge-spark-rise 1.3s ease-out infinite;
 }
 
-.forge-spark--2 {
-  animation-delay: 0.45s !important;
+.hearth-spark--2 {
+  animation-delay: 0.55s !important;
 }
 
-.forge-spark--3 {
-  animation-delay: 0.9s !important;
-}
-
-.forge-air-jet {
+.hearth-air-jet {
   opacity: 0;
 }
 
-.forge-furnace.is-stoking .forge-air-jet {
+.hearth-unit.is-stoking .hearth-air-jet {
   animation: forge-air-blast 520ms ease-out forwards;
 }
 
-.forge-furnace.is-stoking .forge-flames {
-  transform: scale(calc(0.65 + var(--forge-heat) * 0.72));
-}
-
-.forge-metrics {
+.hearth-temps {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding: 1px 2px;
+  gap: 2px;
 }
 
-.forge-metric-col {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.forge-metric-col--right {
-  text-align: right;
-}
-
-.forge-temp-num {
+.hearth-temp-val {
   font-family: var(--font-display);
-  font-size: clamp(0.92rem, 1.15vw, 1.08rem);
+  font-size: clamp(0.66rem, 0.78vw, 0.76rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--brass-light);
 }
 
-.forge-target-num {
-  font-size: clamp(0.76rem, 0.92vw, 0.86rem);
+.hearth-target-val {
+  font-size: clamp(0.54rem, 0.64vw, 0.62rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #a4f5d3;
 }
 
-.forge-status-msg {
-  font-size: clamp(0.62rem, 0.74vw, 0.7rem);
-  line-height: 1.25;
-  color: var(--text-parchment);
-  text-align: center;
-  padding: 3px 6px;
-  border-radius: 5px;
-  background: rgba(4, 14, 27, 0.72);
-  border: 1px solid rgba(212, 169, 98, 0.18);
+.hearth-bar-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(2, 10, 20, 0.88);
+  border: 1px solid rgba(212, 169, 98, 0.25);
+  overflow: hidden;
 }
 
-.forge-stoke-btn {
+.hearth-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8c3416 0%, #d9642c 55%, #ffbd59 100%);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease;
+}
+
+.hearth-unit.is-low .hearth-bar-fill {
+  background: linear-gradient(90deg, #2b4e73 0%, #5b87ad 60%, #99c6e8 100%);
+}
+
+.hearth-unit.is-high .hearth-bar-fill {
+  background: linear-gradient(90deg, #a81c14 0%, #ef4723 55%, #ffc86b 100%);
+}
+
+.hearth-stoke-btn {
   width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: clamp(6px, 0.95vh, 9px) 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 168, 92, 0.65);
+  padding: 4px 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 168, 92, 0.62);
   background: linear-gradient(180deg, #b84a20 0%, #73270d 100%);
   color: #fff6e8;
   font-family: var(--font-display);
-  font-size: clamp(0.68rem, 0.84vw, 0.78rem);
+  font-size: clamp(0.58rem, 0.7vw, 0.68rem);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   cursor: pointer;
-  box-shadow:
-    0 5px 12px rgba(1, 7, 15, 0.5),
-    inset 0 1px 0 rgba(255, 224, 178, 0.3);
   transition:
     transform var(--transition-ui),
     border-color var(--transition-ui),
-    background var(--transition-ui),
-    box-shadow var(--transition-ui);
+    background var(--transition-ui);
 }
 
-.forge-stoke-btn:hover {
+.hearth-stoke-btn:hover {
   transform: translateY(-1px);
   border-color: #ffd089;
   background: linear-gradient(180deg, #cf5627 0%, #872e11 100%);
-  box-shadow:
-    0 8px 18px rgba(1, 7, 15, 0.6),
-    0 0 16px rgba(227, 123, 66, 0.38);
 }
 
-.forge-stoke-btn:active {
-  transform: translateY(1px) scale(0.985);
+.hearth-stoke-btn:active {
+  transform: translateY(1px);
 }
 
-.forge-stoke-btn:focus-visible {
+.hearth-stoke-btn:focus-visible {
   outline: 2px solid var(--brass-light);
   outline-offset: 2px;
 }
@@ -2571,14 +2733,14 @@ body {
   }
 
   .forge-furnace {
-    width: 178px;
-    padding: 6px 8px;
+    width: 288px;
+    padding: 5px 7px;
     gap: 4px;
   }
 
-  .forge-status-msg {
-    font-size: 0.6rem;
-    padding: 2px 5px;
+  .hearth-unit {
+    padding: 4px 4px 5px;
+    gap: 3px;
   }
 }
 
@@ -2600,6 +2762,16 @@ body {
 /* ==========================================================================
    Animations & Accessibility
    ========================================================================== */
+
+@keyframes hearth-attn-low {
+  0%,
+  100% {
+    box-shadow: 0 0 8px rgba(110, 185, 240, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(110, 185, 240, 0.65);
+  }
+}
 
 @keyframes forge-flame-flicker {
   0%,
@@ -2838,13 +3010,15 @@ body {
   .dest-bug-beacon,
   .hud-gauge-card.is-low-pressure,
   .hud-gauge-card.is-forge-high,
+  .hearth-unit.needs-attention.is-low,
+  .hearth-unit.needs-attention.is-high,
   .hud-bar-fill::after,
   .forge-hearth-glow,
   .flame-outer,
   .flame-mid,
   .flame-core,
-  .forge-spark,
-  .forge-air-jet,
+  .hearth-spark,
+  .hearth-air-jet,
   .bellows-rig.is-pumping .bellows-folds,
   .bellows-rig.is-pumping .bellows-top-plate,
   .bellows-rig.is-pumping .bellows-flywheel,

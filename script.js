@@ -1214,10 +1214,50 @@
     level: 3,
     airPressure: 40,
     airPressureMax: 100,
-    forgeTemp: 650,
+    forgeTemp: 627,
     forgeTempMin: 100,
     forgeTempMax: 1200,
-    forgeTargetTemp: 750,
+    forgeTargetTemp: 717,
+    hearths: [
+      {
+        id: "aft",
+        label: "Hearth I",
+        shortLabel: "I",
+        temp: 680,
+        min: 100,
+        max: 1200,
+        target: 700,
+        lowThreshold: 600,
+        highThreshold: 800,
+      },
+      {
+        id: "core",
+        label: "Hearth II",
+        shortLabel: "II",
+        temp: 540,
+        min: 100,
+        max: 1200,
+        target: 800,
+        lowThreshold: 700,
+        highThreshold: 900,
+      },
+      {
+        id: "bow",
+        label: "Hearth III",
+        shortLabel: "III",
+        temp: 660,
+        min: 100,
+        max: 1200,
+        target: 650,
+        lowThreshold: 550,
+        highThreshold: 750,
+      },
+    ],
+    heatingObjective: {
+      holdSeconds: 0,
+      requiredSeconds: 1.5,
+      completed: false,
+    },
     energy: 85,
     energyMax: 100,
     progress: 0,
@@ -1350,7 +1390,8 @@
       value,
       min = this.state.forgeTempMin,
       max = this.state.forgeTempMax,
-      target = this.state.forgeTargetTemp
+      target = this.state.forgeTargetTemp,
+      bandOverride = null
     ) {
       const safeMin = Number(min) || 100;
       const safeMax = Math.max(safeMin + 1, Number(max) || 1200);
@@ -1362,7 +1403,7 @@
       this.state.forgeTemp = safeVal;
       this.state.forgeTempMin = safeMin;
       this.state.forgeTempMax = safeMax;
-      this.state.forgeTargetTemp = Number(target) || 750;
+      this.state.forgeTargetTemp = Number(target) || 717;
 
       if (this.elements.forgeFill) {
         this.elements.forgeFill.style.width = `${pct.toFixed(1)}%`;
@@ -1374,15 +1415,16 @@
       }
       if (this.elements.forgeTargetMarker) {
         this.elements.forgeTargetMarker.style.left = `${targetPct.toFixed(1)}%`;
-        this.elements.forgeTargetMarker.setAttribute("title", `Target: ${Math.round(this.state.forgeTargetTemp)}°C`);
+        this.elements.forgeTargetMarker.setAttribute("title", `Target Avg: ${Math.round(this.state.forgeTargetTemp)}°C`);
       }
       if (this.elements.forgeValue) {
         this.elements.forgeValue.textContent = `${Math.round(safeVal)}°C`;
       }
 
-      const isLow = safeVal < 600;
-      const isHigh = safeVal > 900;
-      const isStable = !isLow && !isHigh;
+      const band = bandOverride || (safeVal < 600 ? "low" : safeVal > 900 ? "high" : "stable");
+      const isLow = band === "low";
+      const isHigh = band === "high";
+      const isStable = band === "stable";
 
       if (this.elements.forgeCard) {
         this.elements.forgeCard.classList.toggle("is-forge-low", isLow);
@@ -2435,10 +2477,10 @@
   }
 
   /**
-   * Forge Temperature Management System.
-   * Connects to AirBladderSystem to consume stored compressed air when heating,
-   * enforces min/max Celsius bounds, updates flame visuals, and cools gradually
-   * when no compressed air is supplied.
+   * Multiple Linked Hearths Temperature Management System.
+   * Reuses AirBladderSystem to supply compressed air to individual hearths,
+   * updates per-hearth fire animations, highlights hearths needing attention,
+   * and tracks the combined heating objective across all 3 hearths.
    */
   class ForgeSystem {
     constructor(gameState, hud, airBladders, airPressure, sound) {
@@ -2448,162 +2490,277 @@
       this.airPressure = airPressure;
       this.sound = sound;
 
-      this.minTemp = 100;
-      this.maxTemp = 1200;
-      this.targetTemp = 750;
-      this.lowThreshold = 600;
-      this.highThreshold = 900;
       this.airCostPerStoke = 12;
       this.heatPerFullStoke = 120;
-      this.coolRatePerSec = 14;
-
-      this.stokeTimer = 0;
-      this.lastBand = null;
+      this.coolRatePerSec = 5.5;
+      this.stokeTimers = new Map();
 
       this.elements = {
         furnace: document.getElementById("forge-furnace"),
-        statusBadge: document.getElementById("forge-status-badge"),
-        statusText: document.getElementById("forge-status-text"),
-        tempCelsius: document.getElementById("forge-temp-celsius"),
-        targetValue: document.getElementById("forge-target-value"),
-        statusMessage: document.getElementById("forge-status-message"),
-        stokeBtn: document.getElementById("btn-stoke-forge"),
+        summaryBadge: document.getElementById("hearths-summary-badge"),
+        summaryText: document.getElementById("hearths-summary-text"),
+        objectiveText: document.getElementById("hearths-objective-text"),
+        objectivePct: document.getElementById("hearths-objective-pct"),
+        objectiveFill: document.getElementById("hearths-objective-fill"),
+        hearths: new Map(),
       };
 
-      this.setTemperature(this.gameState.forgeTemp);
+      for (const hearth of this.gameState.hearths) {
+        this.elements.hearths.set(hearth.id, {
+          card: document.getElementById(`hearth-card-${hearth.id}`),
+          statusBadge: document.getElementById(`hearth-status-${hearth.id}`),
+          tempVal: document.getElementById(`hearth-temp-${hearth.id}`),
+          targetVal: document.getElementById(`hearth-target-${hearth.id}`),
+          fill: document.getElementById(`hearth-fill-${hearth.id}`),
+          marker: document.getElementById(`hearth-marker-${hearth.id}`),
+          pill: document.getElementById(`dash-pill-${hearth.id}`),
+          btn: document.getElementById(`btn-stoke-${hearth.id}`),
+        });
+      }
+
+      this.syncAll();
     }
 
-    clamp(value) {
+    findHearth(hearthId) {
+      return this.gameState.hearths.find((h) => h.id === hearthId) || null;
+    }
+
+    clampForHearth(hearth, value) {
       const num = Number(value);
-      if (Number.isNaN(num)) return this.minTemp;
-      return Math.max(this.minTemp, Math.min(this.maxTemp, num));
+      if (Number.isNaN(num)) return hearth.min;
+      return Math.max(hearth.min, Math.min(hearth.max, num));
     }
 
-    getBand(temp = this.gameState.forgeTemp) {
-      if (temp < this.lowThreshold) return "low";
-      if (temp > this.highThreshold) return "high";
+    getHearthBand(hearth) {
+      if (hearth.temp < hearth.lowThreshold) return "low";
+      if (hearth.temp > hearth.highThreshold) return "high";
       return "stable";
     }
 
     /**
-     * Draw stored compressed air from AirBladderSystem to stoke and heat the forge.
+     * Supply compressed air from AirBladderSystem to a specific hearth.
      */
-    stoke() {
+    stoke(hearthId = "core") {
+      const hearth = this.findHearth(hearthId);
+      if (!hearth) {
+        return { heated: false, airUsed: 0, hearthId };
+      }
+
       const airUsed = this.airBladders.consumeAnyStoredAir(this.airCostPerStoke);
       if (airUsed <= 0) {
         this.sound.playWarning();
         this.airPressure.showMessage("No Stored Air in Bladders — Fill Bladders First!");
-        if (this.elements.statusMessage) {
-          this.elements.statusMessage.textContent = "No Stored Air — Fill Bladders";
-        }
-        return { heated: false, airUsed: 0, forgeTemp: this.gameState.forgeTemp };
+        return { heated: false, airUsed: 0, hearthId, temp: hearth.temp };
       }
 
       const heatGain = (airUsed / this.airCostPerStoke) * this.heatPerFullStoke;
-      const nextTemp = this.setTemperature(this.gameState.forgeTemp + heatGain);
+      const nextTemp = this.setHearthTemperature(hearth.id, hearth.temp + heatGain);
 
-      this.stokeTimer = 0.58;
-      if (this.elements.furnace) {
-        this.elements.furnace.classList.remove("is-stoking");
-        void this.elements.furnace.offsetWidth;
-        this.elements.furnace.classList.add("is-stoking");
+      this.stokeTimers.set(hearth.id, 0.56);
+      const ui = this.elements.hearths.get(hearth.id);
+      if (ui?.card) {
+        ui.card.classList.remove("is-stoking");
+        void ui.card.offsetWidth;
+        ui.card.classList.add("is-stoking");
       }
       this.sound.playForgeStoke();
 
-      if (nextTemp >= this.maxTemp) {
-        this.airPressure.showMessage(`Forge at Maximum Limit (${this.maxTemp}°C)!`);
+      if (nextTemp >= hearth.max) {
+        this.airPressure.showMessage(`${hearth.label} at Maximum Limit (${hearth.max}°C)!`);
       }
 
-      return { heated: true, airUsed, forgeTemp: nextTemp };
+      return { heated: true, airUsed, hearthId, temp: nextTemp };
     }
 
-    setTemperature(value) {
-      const clamped = this.clamp(value);
-      this.hud.setForgeTemperature(clamped, this.minTemp, this.maxTemp, this.targetTemp);
-      this.syncUI();
+    setHearthTemperature(hearthId, value) {
+      const hearth = this.findHearth(hearthId);
+      if (!hearth) return 0;
 
-      const band = this.getBand(clamped);
-      if (this.lastBand !== null && this.lastBand !== band) {
-        if (band === "low") {
-          this.airPressure.showMessage(`Forge Temp Too Low (${Math.round(clamped)}°C)`);
-        } else if (band === "high") {
-          this.airPressure.showMessage(`Forge Temp Too High (${Math.round(clamped)}°C)`);
+      const prevBand = this.getHearthBand(hearth);
+      hearth.temp = this.clampForHearth(hearth, value);
+      const nextBand = this.getHearthBand(hearth);
+
+      if (prevBand !== nextBand) {
+        if (nextBand === "high") {
+          this.airPressure.showMessage(`${hearth.label} Too High (${Math.round(hearth.temp)}°C)!`);
+        } else if (nextBand === "low") {
+          this.airPressure.showMessage(`${hearth.label} Too Low (${Math.round(hearth.temp)}°C)`);
         }
       }
-      this.lastBand = band;
+
+      this.syncAll();
 
       window.dispatchEvent(
         new CustomEvent("compassBellows:forgeTemp", {
           detail: this.getState(),
         })
       );
-      return clamped;
+      return hearth.temp;
+    }
+
+    setTemperature(value) {
+      return this.setHearthTemperature("core", value);
     }
 
     step(dt, isHudActive = false) {
-      if (this.stokeTimer > 0) {
-        this.stokeTimer = Math.max(0, this.stokeTimer - dt);
-        if (this.stokeTimer === 0 && this.elements.furnace) {
-          this.elements.furnace.classList.remove("is-stoking");
+      for (const [id, timer] of this.stokeTimers.entries()) {
+        const next = Math.max(0, timer - dt);
+        if (next === 0) {
+          this.stokeTimers.delete(id);
+          const ui = this.elements.hearths.get(id);
+          if (ui?.card) {
+            ui.card.classList.remove("is-stoking");
+          }
+        } else {
+          this.stokeTimers.set(id, next);
         }
       }
 
-      if (!isHudActive || this.stokeTimer > 0) {
+      if (!isHudActive) {
         return;
       }
 
-      // Gradually decrease temperature when compressed air is not supplied
-      if (this.gameState.forgeTemp > this.minTemp) {
-        this.setTemperature(this.gameState.forgeTemp - this.coolRatePerSec * dt);
+      let tempChanged = false;
+      for (const hearth of this.gameState.hearths) {
+        const isStoking = (this.stokeTimers.get(hearth.id) || 0) > 0;
+        if (!isStoking && hearth.temp > hearth.min) {
+          hearth.temp = this.clampForHearth(hearth, hearth.temp - this.coolRatePerSec * dt);
+          tempChanged = true;
+        }
+      }
+
+      const obj = this.gameState.heatingObjective;
+      const allStable = this.gameState.hearths.every((h) => this.getHearthBand(h) === "stable");
+
+      if (!obj.completed) {
+        if (allStable) {
+          obj.holdSeconds = Math.min(obj.requiredSeconds, obj.holdSeconds + dt);
+          if (obj.holdSeconds >= obj.requiredSeconds) {
+            obj.completed = true;
+            this.sound.playCheckpoint(true);
+            this.airPressure.showMessage("Heating Objective Complete — All 3 Hearths Stabilized!");
+          }
+        } else if (obj.holdSeconds > 0) {
+          obj.holdSeconds = Math.max(0, obj.holdSeconds - dt * 1.5);
+        }
+      }
+
+      if (tempChanged || allStable || obj.holdSeconds > 0) {
+        this.syncAll();
       }
     }
 
-    syncUI() {
-      const temp = this.gameState.forgeTemp;
-      const band = this.getBand(temp);
-      const heatRatio = (temp - this.minTemp) / (this.maxTemp - this.minTemp);
-      const { furnace, statusBadge, statusText, tempCelsius, targetValue, statusMessage } =
-        this.elements;
+    syncAll() {
+      const hearths = this.gameState.hearths;
+      let stableCount = 0;
+      let hasHigh = false;
+      let hasLow = false;
+      let tempSum = 0;
+      let targetSum = 0;
 
-      if (furnace) {
-        furnace.style.setProperty("--forge-heat", heatRatio.toFixed(3));
-        furnace.classList.toggle("is-low", band === "low");
-        furnace.classList.toggle("is-stable", band === "stable");
-        furnace.classList.toggle("is-high", band === "high");
+      for (const hearth of hearths) {
+        const band = this.getHearthBand(hearth);
+        const span = hearth.max - hearth.min;
+        const pct = ((hearth.temp - hearth.min) / span) * 100;
+        const targetPct = ((hearth.target - hearth.min) / span) * 100;
+        const heatRatio = (hearth.temp - hearth.min) / span;
+        const needsAttn = band !== "stable";
+
+        if (band === "stable") stableCount += 1;
+        if (band === "high") hasHigh = true;
+        if (band === "low") hasLow = true;
+
+        tempSum += hearth.temp;
+        targetSum += hearth.target;
+
+        const ui = this.elements.hearths.get(hearth.id);
+        if (!ui) continue;
+
+        if (ui.card) {
+          ui.card.style.setProperty("--hearth-heat", heatRatio.toFixed(3));
+          ui.card.classList.toggle("is-low", band === "low");
+          ui.card.classList.toggle("is-stable", band === "stable");
+          ui.card.classList.toggle("is-high", band === "high");
+          ui.card.classList.toggle("needs-attention", needsAttn);
+        }
+        if (ui.statusBadge) {
+          ui.statusBadge.classList.toggle("is-low", band === "low");
+          ui.statusBadge.classList.toggle("is-stable", band === "stable");
+          ui.statusBadge.classList.toggle("is-high", band === "high");
+          ui.statusBadge.textContent = band === "low" ? "Low" : band === "high" ? "High" : "Stable";
+        }
+        if (ui.tempVal) {
+          ui.tempVal.textContent = `${Math.round(hearth.temp)}°C`;
+        }
+        if (ui.targetVal) {
+          ui.targetVal.textContent = `T:${hearth.target}°`;
+        }
+        if (ui.fill) {
+          ui.fill.style.width = `${pct.toFixed(1)}%`;
+        }
+        if (ui.marker) {
+          ui.marker.style.left = `${targetPct.toFixed(1)}%`;
+        }
+        if (ui.pill) {
+          ui.pill.classList.toggle("is-low", band === "low");
+          ui.pill.classList.toggle("is-stable", band === "stable");
+          ui.pill.classList.toggle("is-high", band === "high");
+          ui.pill.textContent = `${hearth.shortLabel}: ${Math.round(hearth.temp)}°C`;
+        }
       }
-      if (statusBadge) {
-        statusBadge.classList.toggle("is-low", band === "low");
-        statusBadge.classList.toggle("is-stable", band === "stable");
-        statusBadge.classList.toggle("is-high", band === "high");
+
+      const avgTemp = tempSum / hearths.length;
+      const avgTarget = targetSum / hearths.length;
+      const overallBand = hasHigh ? "high" : hasLow ? "low" : "stable";
+
+      this.hud.setForgeTemperature(avgTemp, 100, 1200, avgTarget, overallBand);
+
+      const obj = this.gameState.heatingObjective;
+      const objPct = obj.completed
+        ? 100
+        : Math.min(100, Math.round((obj.holdSeconds / obj.requiredSeconds) * 100));
+
+      if (this.elements.furnace) {
+        this.elements.furnace.classList.toggle("is-objective-complete", obj.completed);
       }
-      if (statusText) {
-        statusText.textContent = band === "low" ? "Too Low" : band === "high" ? "Too High" : "Stable";
+      if (this.elements.summaryBadge) {
+        this.elements.summaryBadge.classList.toggle("is-low", overallBand === "low");
+        this.elements.summaryBadge.classList.toggle("is-stable", overallBand === "stable");
+        this.elements.summaryBadge.classList.toggle("is-high", overallBand === "high");
       }
-      if (tempCelsius) {
-        tempCelsius.textContent = `${Math.round(temp)}°C`;
+      if (this.elements.summaryText) {
+        this.elements.summaryText.textContent = `${stableCount}/${hearths.length} Stable`;
       }
-      if (targetValue) {
-        targetValue.textContent = `${this.targetTemp}°C`;
+      if (this.elements.objectiveText) {
+        this.elements.objectiveText.textContent = obj.completed
+          ? "Heating Objective Complete!"
+          : stableCount === hearths.length
+            ? "Stabilizing All 3 Hearths..."
+            : "Maintain All 3 Hearths in Range";
       }
-      if (statusMessage) {
-        statusMessage.textContent =
-          band === "low"
-            ? "Temp Too Low — Supply Stored Air"
-            : band === "high"
-              ? "Temp Too High — Halt Air Supply!"
-              : "Temp Stable · Optimal Range";
+      if (this.elements.objectivePct) {
+        this.elements.objectivePct.textContent = obj.completed ? "DONE" : `${objPct}%`;
+      }
+      if (this.elements.objectiveFill) {
+        this.elements.objectiveFill.style.width = `${objPct}%`;
       }
     }
 
     getState() {
-      const temp = Math.round(this.gameState.forgeTemp);
       return {
-        temperature: this.gameState.forgeTemp,
-        celsius: temp,
-        min: this.minTemp,
-        max: this.maxTemp,
-        target: this.targetTemp,
-        status: this.getBand(this.gameState.forgeTemp),
+        averageCelsius: Math.round(this.gameState.forgeTemp),
+        objective: { ...this.gameState.heatingObjective },
+        hearths: this.gameState.hearths.map((h) => ({
+          id: h.id,
+          label: h.label,
+          temp: h.temp,
+          celsius: Math.round(h.temp),
+          target: h.target,
+          min: h.min,
+          max: h.max,
+          status: this.getHearthBand(h),
+          needsAttention: this.getHearthBand(h) !== "stable",
+        })),
       };
     }
   }
@@ -2830,12 +2987,12 @@
         });
       });
 
-      const stokeForgeBtn = this.forge.elements.stokeBtn;
-      if (stokeForgeBtn) {
-        stokeForgeBtn.addEventListener("click", () => {
-          this.forge.stoke();
+      document.querySelectorAll("[data-stoke-hearth]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-stoke-hearth");
+          this.forge.stoke(id);
         });
-      }
+      });
 
       // Close modal buttons & backdrop click
       Object.values(modals).forEach((modalEl) => {

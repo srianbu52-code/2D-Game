@@ -347,116 +347,174 @@
           </div>
         </div>
 
-        <!-- 2D Industrial Forge / Furnace Bay (Top-Left Deck) -->
+        <!-- 2D Linked Hearths Furnace Array & Combined Dashboard (Top-Left Deck) -->
         <section
           id="forge-furnace"
-          class="hud-plaque forge-furnace is-stable"
-          aria-label="Forge Furnace Temperature System"
+          class="hud-plaque forge-furnace"
+          aria-label="Multiple Linked Hearths System"
         >
           <header class="forge-header">
-            <span class="hud-label">Forge Furnace</span>
-            <span
-              id="forge-status-badge"
-              class="forge-status is-stable"
-              role="status"
-              aria-live="polite"
-            >
+            <span class="hud-label">Linked Hearths</span>
+            <span id="hearths-summary-badge" class="forge-status is-low" role="status" aria-live="polite">
               <span class="forge-status-dot" aria-hidden="true"></span>
-              <span id="forge-status-text">Stable</span>
+              <span id="hearths-summary-text">2/3 Stable</span>
             </span>
           </header>
 
-          <!-- 2D Industrial Furnace Graphic with Animated Fire & Hearth Glow -->
-          <div class="forge-stage" aria-hidden="true">
-            <svg class="forge-svg" viewBox="0 0 210 108" fill="none">
-              <defs>
-                <linearGradient id="furnaceIronGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#17283b" />
-                  <stop offset="50%" stop-color="#2b4562" />
-                  <stop offset="100%" stop-color="#112030" />
-                </linearGradient>
-                <linearGradient id="furnaceBrassGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#7c5621" />
-                  <stop offset="50%" stop-color="#f0cf8b" />
-                  <stop offset="100%" stop-color="#7c5621" />
-                </linearGradient>
-                <radialGradient id="hearthGlowGrad" cx="50%" cy="68%" r="55%">
-                  <stop offset="0%" stop-color="#fff0a6" stop-opacity="0.95" />
-                  <stop offset="45%" stop-color="#ff8a36" stop-opacity="0.7" />
-                  <stop offset="100%" stop-color="#a12910" stop-opacity="0" />
-                </radialGradient>
-              </defs>
-
-              <!-- Chimney Flue & Heat Sparks -->
-              <rect x="86" y="4" width="38" height="22" rx="2" fill="url(#furnaceIronGrad)" stroke="#946d34" stroke-width="1.3" />
-              <rect x="82" y="2" width="46" height="5" rx="2" fill="url(#furnaceBrassGrad)" />
-              <g class="forge-sparks">
-                <circle class="forge-spark forge-spark--1" cx="98" cy="4" r="1.6" />
-                <circle class="forge-spark forge-spark--2" cx="106" cy="2" r="2" />
-                <circle class="forge-spark forge-spark--3" cx="113" cy="5" r="1.4" />
-              </g>
-
-              <!-- Air Intake Tuyere Pipe (Right Side) -->
-              <path d="M164 68 H194 V78 H164 Z" fill="url(#furnaceBrassGrad)" stroke="#2c1d0a" stroke-width="1.2" />
-              <rect x="190" y="65" width="7" height="16" rx="2" fill="url(#furnaceBrassGrad)" stroke="#2c1d0a" stroke-width="1" />
-              <g class="forge-air-jet">
-                <path d="M188 73 H156" stroke="#8ff2f4" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="5 4" />
-              </g>
-
-              <!-- Main Boiler Body & Riveted Brass Straps -->
-              <path d="M44 30 C44 22, 166 22, 166 30 V96 H44 Z" fill="url(#furnaceIronGrad)" stroke="#d4a962" stroke-width="1.5" />
-              <rect x="42" y="34" width="126" height="6" rx="2" fill="url(#furnaceBrassGrad)" />
-              <rect x="38" y="94" width="134" height="10" rx="3" fill="#0b1826" stroke="#d4a962" stroke-width="1.4" />
-
-              <!-- Arched Firebox Opening -->
-              <path d="M68 94 V64 C68 46, 142 46, 142 64 V94 Z" fill="#160908" stroke="url(#furnaceBrassGrad)" stroke-width="3" />
-
-              <!-- Glowing Hearth Core & Coal Bed -->
-              <ellipse class="forge-hearth-glow" cx="105" cy="78" rx="34" ry="24" fill="url(#hearthGlowGrad)" />
-              <path d="M74 92 Q86 84 96 90 Q106 82 117 90 Q127 84 136 92 Z" fill="#4f170d" />
-              <circle cx="88" cy="89" r="3" fill="#ff732c" />
-              <circle cx="105" cy="87" r="3.6" fill="#ffc45c" />
-              <circle cx="122" cy="89" r="3" fill="#ff732c" />
-
-              <!-- Multi-Layer Animated Flames -->
-              <g class="forge-flames">
-                <path class="flame-outer" d="M80 92 C78 76, 90 67, 94 56 C98 66, 102 62, 105 50 C109 62, 114 66, 117 57 C121 68, 132 76, 130 92 Z" />
-                <path class="flame-mid" d="M87 92 C86 80, 95 72, 99 64 C102 70, 104 66, 105 58 C108 67, 110 70, 112 64 C116 73, 124 80, 123 92 Z" />
-                <path class="flame-core" d="M95 92 C95 84, 101 77, 105 69 C109 77, 115 84, 115 92 Z" />
-              </g>
-
-              <!-- Decorative Iron Grate Bars -->
-              <line x1="86" y1="84" x2="86" y2="94" stroke="#221712" stroke-width="2.2" />
-              <line x1="105" y1="84" x2="105" y2="94" stroke="#221712" stroke-width="2.2" />
-              <line x1="124" y1="84" x2="124" y2="94" stroke="#221712" stroke-width="2.2" />
-            </svg>
-          </div>
-
-          <!-- Temperature Readout, Target & Stoke Action -->
-          <div class="forge-metrics">
-            <div class="forge-metric-col">
-              <span class="hud-label">Current</span>
-              <strong id="forge-temp-celsius" class="forge-temp-num">650°C</strong>
+          <!-- Combined Dashboard: Status of All 3 Hearths + Heating Objective -->
+          <div id="hearths-dashboard" class="hearths-dashboard" aria-label="Combined Hearths Dashboard">
+            <div class="dashboard-pills">
+              <span id="dash-pill-aft" class="dash-pill is-stable">I: 680°C</span>
+              <span id="dash-pill-core" class="dash-pill is-low">II: 540°C</span>
+              <span id="dash-pill-bow" class="dash-pill is-stable">III: 660°C</span>
             </div>
-            <div class="forge-metric-col forge-metric-col--right">
-              <span class="hud-label">Target</span>
-              <strong id="forge-target-value" class="forge-target-num">750°C</strong>
+            <div class="dashboard-objective">
+              <div class="dashboard-obj-head">
+                <span id="hearths-objective-text" class="dashboard-obj-label">Maintain All 3 Hearths in Range</span>
+                <span id="hearths-objective-pct" class="dashboard-obj-pct">0%</span>
+              </div>
+              <div class="hud-bar-track hud-bar-track--objective">
+                <div id="hearths-objective-fill" class="hud-bar-fill hud-bar-fill--objective" style="width: 0%;"></div>
+              </div>
             </div>
           </div>
 
-          <p id="forge-status-message" class="forge-status-msg">
-            Temp Stable · Optimal Range
-          </p>
+          <!-- Shared Brass Manifold Connecting All Three Hearths -->
+          <div class="hearths-manifold-bar" aria-hidden="true">
+            <span class="hearths-manifold-line"></span>
+            <span class="hearths-manifold-node"></span>
+            <span class="hearths-manifold-node"></span>
+            <span class="hearths-manifold-node"></span>
+          </div>
 
-          <button
-            id="btn-stoke-forge"
-            class="forge-stoke-btn"
-            type="button"
-            aria-label="Supply stored air from bladders to heat the forge"
-          >
-            <span aria-hidden="true">🜂</span>
-            <span>Supply Air (+Heat)</span>
-          </button>
+          <!-- Three Individual Connected Hearths -->
+          <div class="hearths-grid">
+            <!-- Hearth I (Aft) -->
+            <article id="hearth-card-aft" class="hearth-unit is-stable" data-hearth-id="aft">
+              <div class="hearth-unit-head">
+                <span class="hearth-name">Hearth I</span>
+                <span id="hearth-status-aft" class="hearth-badge is-stable">Stable</span>
+              </div>
+
+              <div class="hearth-firebox" aria-hidden="true">
+                <svg class="hearth-svg" viewBox="0 0 90 62" fill="none">
+                  <rect x="34" y="2" width="22" height="10" rx="1.5" fill="#1b3047" stroke="#946d34" stroke-width="1" />
+                  <rect x="31" y="1" width="28" height="3.5" rx="1.5" fill="#d4a962" />
+                  <circle class="hearth-spark hearth-spark--1" cx="41" cy="2" r="1.4" />
+                  <circle class="hearth-spark hearth-spark--2" cx="49" cy="1" r="1.6" />
+                  <path d="M12 13 C12 9, 78 9, 78 13 V56 H12 Z" fill="#172b40" stroke="#d4a962" stroke-width="1.3" />
+                  <rect x="10" y="16" width="70" height="4" rx="1.5" fill="#b8883e" />
+                  <rect x="8" y="55" width="74" height="5" rx="2" fill="#0b1826" stroke="#946d34" stroke-width="1" />
+                  <path d="M24 55 V35 C24 23, 66 23, 66 35 V55 Z" fill="#140707" stroke="#d4a962" stroke-width="2" />
+                  <ellipse class="forge-hearth-glow" cx="45" cy="44" rx="18" ry="13" fill="#ff8438" />
+                  <g class="forge-flames">
+                    <path class="flame-outer" d="M30 54 C29 43, 36 37, 39 30 C42 36, 44 34, 45 27 C47 34, 49 36, 51 31 C54 37, 61 43, 60 54 Z" />
+                    <path class="flame-mid" d="M35 54 C34 46, 39 40, 42 35 C44 39, 45 37, 45 32 C47 38, 48 39, 49 35 C52 41, 56 46, 55 54 Z" />
+                    <path class="flame-core" d="M40 54 C40 49, 43 44, 45 39 C47 44, 50 49, 50 54 Z" />
+                  </g>
+                  <path class="hearth-air-jet" d="M77 42 H62" stroke="#8ff2f4" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3" />
+                </svg>
+              </div>
+
+              <div class="hearth-temps">
+                <strong id="hearth-temp-aft" class="hearth-temp-val">680°C</strong>
+                <span id="hearth-target-aft" class="hearth-target-val">T:700°</span>
+              </div>
+
+              <div class="hearth-bar-track" aria-hidden="true">
+                <div id="hearth-fill-aft" class="hearth-bar-fill" style="width: 52.7%;"></div>
+                <span id="hearth-marker-aft" class="hud-target-marker" style="left: 54.5%;"></span>
+              </div>
+
+              <button id="btn-stoke-aft" class="hearth-stoke-btn" type="button" data-stoke-hearth="aft">
+                + Air
+              </button>
+            </article>
+
+            <!-- Hearth II (Core) -->
+            <article id="hearth-card-core" class="hearth-unit is-low needs-attention" data-hearth-id="core">
+              <div class="hearth-unit-head">
+                <span class="hearth-name">Hearth II</span>
+                <span id="hearth-status-core" class="hearth-badge is-low">Low</span>
+              </div>
+
+              <div class="hearth-firebox" aria-hidden="true">
+                <svg class="hearth-svg" viewBox="0 0 90 62" fill="none">
+                  <rect x="34" y="2" width="22" height="10" rx="1.5" fill="#1b3047" stroke="#946d34" stroke-width="1" />
+                  <rect x="31" y="1" width="28" height="3.5" rx="1.5" fill="#d4a962" />
+                  <circle class="hearth-spark hearth-spark--1" cx="41" cy="2" r="1.4" />
+                  <circle class="hearth-spark hearth-spark--2" cx="49" cy="1" r="1.6" />
+                  <path d="M12 13 C12 9, 78 9, 78 13 V56 H12 Z" fill="#172b40" stroke="#d4a962" stroke-width="1.3" />
+                  <rect x="10" y="16" width="70" height="4" rx="1.5" fill="#b8883e" />
+                  <rect x="8" y="55" width="74" height="5" rx="2" fill="#0b1826" stroke="#946d34" stroke-width="1" />
+                  <path d="M24 55 V35 C24 23, 66 23, 66 35 V55 Z" fill="#140707" stroke="#d4a962" stroke-width="2" />
+                  <ellipse class="forge-hearth-glow" cx="45" cy="44" rx="18" ry="13" fill="#ff8438" />
+                  <g class="forge-flames">
+                    <path class="flame-outer" d="M30 54 C29 43, 36 37, 39 30 C42 36, 44 34, 45 27 C47 34, 49 36, 51 31 C54 37, 61 43, 60 54 Z" />
+                    <path class="flame-mid" d="M35 54 C34 46, 39 40, 42 35 C44 39, 45 37, 45 32 C47 38, 48 39, 49 35 C52 41, 56 46, 55 54 Z" />
+                    <path class="flame-core" d="M40 54 C40 49, 43 44, 45 39 C47 44, 50 49, 50 54 Z" />
+                  </g>
+                  <path class="hearth-air-jet" d="M77 42 H62" stroke="#8ff2f4" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3" />
+                </svg>
+              </div>
+
+              <div class="hearth-temps">
+                <strong id="hearth-temp-core" class="hearth-temp-val">540°C</strong>
+                <span id="hearth-target-core" class="hearth-target-val">T:800°</span>
+              </div>
+
+              <div class="hearth-bar-track" aria-hidden="true">
+                <div id="hearth-fill-core" class="hearth-bar-fill" style="width: 40%;"></div>
+                <span id="hearth-marker-core" class="hud-target-marker" style="left: 63.6%;"></span>
+              </div>
+
+              <button id="btn-stoke-core" class="hearth-stoke-btn" type="button" data-stoke-hearth="core">
+                + Air
+              </button>
+            </article>
+
+            <!-- Hearth III (Bow) -->
+            <article id="hearth-card-bow" class="hearth-unit is-stable" data-hearth-id="bow">
+              <div class="hearth-unit-head">
+                <span class="hearth-name">Hearth III</span>
+                <span id="hearth-status-bow" class="hearth-badge is-stable">Stable</span>
+              </div>
+
+              <div class="hearth-firebox" aria-hidden="true">
+                <svg class="hearth-svg" viewBox="0 0 90 62" fill="none">
+                  <rect x="34" y="2" width="22" height="10" rx="1.5" fill="#1b3047" stroke="#946d34" stroke-width="1" />
+                  <rect x="31" y="1" width="28" height="3.5" rx="1.5" fill="#d4a962" />
+                  <circle class="hearth-spark hearth-spark--1" cx="41" cy="2" r="1.4" />
+                  <circle class="hearth-spark hearth-spark--2" cx="49" cy="1" r="1.6" />
+                  <path d="M12 13 C12 9, 78 9, 78 13 V56 H12 Z" fill="#172b40" stroke="#d4a962" stroke-width="1.3" />
+                  <rect x="10" y="16" width="70" height="4" rx="1.5" fill="#b8883e" />
+                  <rect x="8" y="55" width="74" height="5" rx="2" fill="#0b1826" stroke="#946d34" stroke-width="1" />
+                  <path d="M24 55 V35 C24 23, 66 23, 66 35 V55 Z" fill="#140707" stroke="#d4a962" stroke-width="2" />
+                  <ellipse class="forge-hearth-glow" cx="45" cy="44" rx="18" ry="13" fill="#ff8438" />
+                  <g class="forge-flames">
+                    <path class="flame-outer" d="M30 54 C29 43, 36 37, 39 30 C42 36, 44 34, 45 27 C47 34, 49 36, 51 31 C54 37, 61 43, 60 54 Z" />
+                    <path class="flame-mid" d="M35 54 C34 46, 39 40, 42 35 C44 39, 45 37, 45 32 C47 38, 48 39, 49 35 C52 41, 56 46, 55 54 Z" />
+                    <path class="flame-core" d="M40 54 C40 49, 43 44, 45 39 C47 44, 50 49, 50 54 Z" />
+                  </g>
+                  <path class="hearth-air-jet" d="M77 42 H62" stroke="#8ff2f4" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3" />
+                </svg>
+              </div>
+
+              <div class="hearth-temps">
+                <strong id="hearth-temp-bow" class="hearth-temp-val">660°C</strong>
+                <span id="hearth-target-bow" class="hearth-target-val">T:650°</span>
+              </div>
+
+              <div class="hearth-bar-track" aria-hidden="true">
+                <div id="hearth-fill-bow" class="hearth-bar-fill" style="width: 50.9%;"></div>
+                <span id="hearth-marker-bow" class="hud-target-marker" style="left: 50%;"></span>
+              </div>
+
+              <button id="btn-stoke-bow" class="hearth-stoke-btn" type="button" data-stoke-hearth="bow">
+                + Air
+              </button>
+            </article>
+          </div>
         </section>
 
         <!-- Interactive Compass Navigation System (Bottom-Left Binnacle) -->
