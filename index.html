@@ -233,7 +233,7 @@
 
           <!-- Right Group: Available Energy & Quick Controls -->
           <div class="hud-group hud-group--right">
-            <div class="hud-plaque hud-energy-card" title="Available Energy">
+            <div id="hud-energy-card" class="hud-plaque hud-energy-card" title="Available Machine Energy">
               <span class="hud-icon hud-icon--energy" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
                   <path d="M13 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13 2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="rgba(240, 207, 139, 0.22)" />
@@ -241,7 +241,10 @@
               </span>
               <div class="hud-energy-body">
                 <div class="hud-energy-head">
-                  <span class="hud-label">Energy</span>
+                  <span class="hud-air-label-group">
+                    <span class="hud-label">Energy</span>
+                    <span id="hud-energy-state-tag" class="hud-energy-tag is-hidden">LOW</span>
+                  </span>
                   <strong id="hud-energy-value" class="hud-stat-num">85 / 100</strong>
                 </div>
                 <div
@@ -319,6 +322,74 @@
             </button>
           </div>
         </div>
+
+        <!-- Centralized Resource Management Summary Console (Top-Right Bay) -->
+        <aside
+          id="hud-resource-panel"
+          class="hud-plaque hud-resource-panel"
+          aria-label="Resource Management Summary"
+        >
+          <header class="res-header">
+            <span class="hud-label">Resource Summary</span>
+            <span id="res-status-badge" class="res-status-badge is-nominal" role="status" aria-live="polite">
+              NOMINAL
+            </span>
+          </header>
+
+          <div class="res-metrics">
+            <div id="res-row-compressed" class="res-metric-row" data-resource="compressedAir">
+              <div class="res-metric-top">
+                <span class="res-metric-name">Comp. Air</span>
+                <span class="res-metric-vals">
+                  <strong id="res-avail-compressed" class="res-avail-num">40%</strong>
+                  <span id="res-used-compressed" class="res-used-num">-0</span>
+                </span>
+              </div>
+              <div class="res-mini-track" aria-hidden="true">
+                <div id="res-bar-compressed" class="res-mini-fill res-mini-fill--air" style="width: 40%;"></div>
+              </div>
+            </div>
+
+            <div id="res-row-stored" class="res-metric-row" data-resource="storedAir">
+              <div class="res-metric-top">
+                <span class="res-metric-name">Stored Air</span>
+                <span class="res-metric-vals">
+                  <strong id="res-avail-stored" class="res-avail-num">0/200</strong>
+                  <span id="res-used-stored" class="res-used-num">-0</span>
+                </span>
+              </div>
+              <div class="res-mini-track" aria-hidden="true">
+                <div id="res-bar-stored" class="res-mini-fill res-mini-fill--stored" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div id="res-row-energy" class="res-metric-row" data-resource="energy">
+              <div class="res-metric-top">
+                <span class="res-metric-name">Mach. Energy</span>
+                <span class="res-metric-vals">
+                  <strong id="res-avail-energy" class="res-avail-num">85/100</strong>
+                  <span id="res-used-energy" class="res-used-num">-0</span>
+                </span>
+              </div>
+              <div class="res-mini-track" aria-hidden="true">
+                <div id="res-bar-energy" class="res-mini-fill res-mini-fill--energy" style="width: 85%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="res-hearths-section">
+            <span class="res-sub-label">Hearths Usage (Air · Stokes)</span>
+            <div class="res-hearths-grid">
+              <span id="res-hearth-aft" class="res-hearth-pill">I: 0u (0)</span>
+              <span id="res-hearth-core" class="res-hearth-pill">II: 0u (0)</span>
+              <span id="res-hearth-bow" class="res-hearth-pill">III: 0u (0)</span>
+            </div>
+          </div>
+
+          <div id="res-warning-banner" class="res-warning-banner is-nominal" role="status" aria-live="polite">
+            <span id="res-warning-text">Pump: -6E · Fill: -2E · Stoke: -12Air/-2E</span>
+          </div>
+        </aside>
 
         <!-- Bottom-Center Instrument Console: Air Pressure & Forge Temperature -->
         <div class="hud-bottom-dock">
