@@ -3181,7 +3181,7 @@ body {
 
 .hud-storm-bar {
   position: absolute;
-  top: clamp(78px, 11vh, 100px);
+  top: clamp(83px, 11.6vh, 102px);
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
@@ -3490,7 +3490,7 @@ body {
 
 .hud-resource-panel {
   position: absolute;
-  top: clamp(80px, 11.4vh, 104px);
+  top: clamp(83px, 11.6vh, 104px);
   right: clamp(16px, 2.2vw, 28px);
   width: clamp(194px, 16.2vw, 236px);
   padding: clamp(5px, 0.7vh, 8px) clamp(8px, 0.9vw, 10px);

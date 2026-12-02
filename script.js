@@ -109,7 +109,13 @@
       });
     }
 
-    handleUserUnlock() {
+    handleUserUnlock(event) {
+      if (event && event.isTrusted === false) {
+        return;
+      }
+      if (this.audioUnlocked && this.audioCtx && this.audioCtx.state === "running") {
+        return;
+      }
       this.audioUnlocked = true;
       this.ensureContext();
       this.syncMusicPlayback();
@@ -129,6 +135,9 @@
     }
 
     ensureContext() {
+      if (!this.audioUnlocked) {
+        return null;
+      }
       if (!this.audioCtx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
@@ -2495,8 +2504,16 @@
       this.selectedRouteId = "southern";
       this.checkpoints = this.routeCheckpoints.southern;
 
+      this.hideBanner();
       this.mapRenderer.setCheckpoints(this.checkpoints);
       this.syncVisuals(0);
+    }
+
+    hideBanner() {
+      this.toastTimer = 0;
+      if (this.elements.toast) {
+        this.elements.toast.classList.add("is-hidden");
+      }
     }
 
     isDestinationReached() {
@@ -3033,6 +3050,19 @@
       }
       toast.classList.remove("is-hidden");
       this.toastTimer = 2.6;
+    }
+
+    hideMessage() {
+      this.toastTimer = 0;
+      if (this.elements.toast) {
+        this.elements.toast.classList.add("is-hidden");
+      }
+    }
+
+    resetForLevel() {
+      this.manualConsuming = false;
+      this.gameState.usingStoredAir = false;
+      this.hideMessage();
     }
 
     showMaxPressureMessage() {
@@ -5214,6 +5244,7 @@
 
       this.app.hud.setLevel(cfg.id);
       this.app.bellows.reset();
+      this.app.airPressure.resetForLevel();
       this.app.resources.configureForLevel(cfg);
       this.app.ambientCycle.configureForLevel(cfg);
       this.app.forge.configureForLevel(cfg);
@@ -6063,6 +6094,8 @@
     returnToMenu() {
       this.closeActiveModal(false);
       this.player.setActive(false);
+      this.player.hideBanner();
+      this.airPressure.hideMessage();
       this.hud.hide();
       this.mapRenderer.showCornerRose = true;
       this.state = GameState.MENU;
