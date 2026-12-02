@@ -217,17 +217,41 @@
         { x: 1096, y: 224, name: "Bellows Haven" },
       ];
 
-      // Secondary northern survey route
+      // Secondary northern alternative route connecting Port Calder to Bellows Haven
       this.secondaryRoute = [
-        { x: 185, y: 170 },
-        { x: 410, y: 112 },
-        { x: 645, y: 92 },
-        { x: 880, y: 118 },
-        { x: 1045, y: 175 },
+        { x: 186, y: 318, name: "Port Calder" },
+        { x: 255, y: 215, name: "North Reef" },
+        { x: 410, y: 125, name: "Tradewind Passage" },
+        { x: 645, y: 100, name: "Highcrown Strait" },
+        { x: 880, y: 128, name: "Bastion Bank" },
+        { x: 1030, y: 175, name: "Lantern Reach" },
+        { x: 1096, y: 224, name: "Bellows Haven" },
       ];
 
       this.channelRadius = 40;
-      this.sampledPrimaryRoute = this.sampleRoutePolyline(this.primaryRoute, 22, 24);
+      this.routes = {
+        southern: {
+          id: "southern",
+          name: "South Route",
+          points: this.primaryRoute,
+          curveOffsetY: 22,
+          sampled: this.sampleRoutePolyline(this.primaryRoute, 22, 24),
+        },
+        northern: {
+          id: "northern",
+          name: "North Route",
+          points: this.secondaryRoute,
+          curveOffsetY: -16,
+          sampled: this.sampleRoutePolyline(this.secondaryRoute, -16, 24),
+        },
+      };
+      this.sampledPrimaryRoute = this.routes.southern.sampled;
+      this.activeRouteId = "southern";
+      this.routeStates = {
+        southern: { blocked: false },
+        northern: { blocked: false },
+      };
+      this.declinationStorms = [];
       this.checkpoints = [];
       this.wake = [];
 
@@ -282,6 +306,22 @@
 
     setCheckpoints(checkpoints) {
       this.checkpoints = checkpoints;
+    }
+
+    setRouteVisualState(activeRouteId, routeStates) {
+      if (activeRouteId && this.routes[activeRouteId]) {
+        this.activeRouteId = activeRouteId;
+      }
+      if (routeStates) {
+        this.routeStates = {
+          southern: { blocked: Boolean(routeStates.southern?.blocked) },
+          northern: { blocked: Boolean(routeStates.northern?.blocked) },
+        };
+      }
+    }
+
+    setDeclinationStorms(storms) {
+      this.declinationStorms = Array.isArray(storms) ? storms : [];
     }
 
     addWakePoint(x, y) {
@@ -442,11 +482,12 @@
       this.drawOceanCurrents(t);
       this.drawIslands(t);
       this.drawNavigableChannel();
-      this.drawNavigationRoute(this.secondaryRoute, t, true);
-      this.drawNavigationRoute(this.primaryRoute, t, false);
+      this.drawNavigationRoute(this.secondaryRoute, t, true, "northern");
+      this.drawNavigationRoute(this.primaryRoute, t, false, "southern");
       this.drawBearingSightline(t);
       this.drawOriginPortMarker();
       this.drawCheckpoints(t);
+      this.drawDeclinationStorms(t);
       this.drawDestinationMarker(t);
       this.drawPlayerMarker(t);
       if (this.showCornerRose) {
@@ -461,31 +502,49 @@
       if (this.showCornerRose) {
         return;
       }
-      const samples = this.sampledPrimaryRoute.samples;
-      if (samples.length < 2) {
-        return;
-      }
       const ctx = this.ctx;
+      const drawLane = (samples, isSelected, isBlocked) => {
+        if (!samples || samples.length < 2) {
+          return;
+        }
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        samples.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
 
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      samples.forEach((pt, idx) => {
-        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      });
+        ctx.lineWidth = this.channelRadius * 2 + 2;
+        if (isBlocked) {
+          ctx.strokeStyle = "rgba(226, 78, 58, 0.14)";
+        } else if (isSelected) {
+          ctx.strokeStyle = "rgba(86, 194, 196, 0.18)";
+        } else {
+          ctx.strokeStyle = "rgba(96, 214, 180, 0.08)";
+        }
+        ctx.stroke();
 
-      // Outer navigable sea-lane border glow
-      ctx.lineWidth = this.channelRadius * 2 + 2;
-      ctx.strokeStyle = "rgba(86, 194, 196, 0.16)";
-      ctx.stroke();
+        ctx.lineWidth = this.channelRadius * 2 - 4;
+        if (isBlocked) {
+          ctx.strokeStyle = "rgba(130, 28, 32, 0.16)";
+        } else if (isSelected) {
+          ctx.strokeStyle = "rgba(24, 96, 126, 0.24)";
+        } else {
+          ctx.strokeStyle = "rgba(24, 96, 118, 0.11)";
+        }
+        ctx.stroke();
+        ctx.restore();
+      };
 
-      // Inner navigable sea channel tint
-      ctx.lineWidth = this.channelRadius * 2 - 4;
-      ctx.strokeStyle = "rgba(24, 96, 126, 0.22)";
-      ctx.stroke();
-      ctx.restore();
+      const altId = this.activeRouteId === "southern" ? "northern" : "southern";
+      drawLane(this.routes[altId].sampled.samples, false, this.routeStates[altId]?.blocked);
+      drawLane(
+        this.routes[this.activeRouteId].sampled.samples,
+        true,
+        this.routeStates[this.activeRouteId]?.blocked
+      );
     }
 
     drawCheckpoints(t) {
@@ -894,16 +953,33 @@
       ctx.restore();
     }
 
-    drawNavigationRoute(points, t, isSecondary) {
+    drawNavigationRoute(points, t, isSecondary, routeId = isSecondary ? "northern" : "southern") {
       const ctx = this.ctx;
+      const isSelected = this.activeRouteId === routeId;
+      const isBlocked = Boolean(this.routeStates[routeId]?.blocked);
+      const anyBlocked = this.routeStates.southern?.blocked || this.routeStates.northern?.blocked;
+
       ctx.save();
 
-      ctx.setLineDash(isSecondary ? [4, 7] : [10, 7]);
-      ctx.lineDashOffset = isSecondary ? -t * 10 : -t * 20;
-      ctx.strokeStyle = isSecondary
-        ? "rgba(99, 197, 218, 0.34)"
-        : "rgba(234, 215, 180, 0.62)";
-      ctx.lineWidth = isSecondary ? 1.4 : 2.1;
+      ctx.setLineDash(isBlocked ? [6, 8] : isSelected ? [10, 6] : [5, 7]);
+      ctx.lineDashOffset = isBlocked ? 0 : isSelected ? -t * 22 : -t * 12;
+
+      if (isBlocked) {
+        ctx.strokeStyle = "rgba(255, 102, 78, 0.72)";
+        ctx.lineWidth = 2.4;
+      } else if (isSelected) {
+        ctx.strokeStyle = "rgba(240, 207, 139, 0.8)";
+        ctx.lineWidth = 2.4;
+      } else if (anyBlocked) {
+        // Highlight clear alternative route when the other route is storm-blocked
+        ctx.strokeStyle = "rgba(114, 224, 180, 0.78)";
+        ctx.lineWidth = 2.1;
+      } else {
+        ctx.strokeStyle = isSecondary
+          ? "rgba(99, 197, 218, 0.42)"
+          : "rgba(234, 215, 180, 0.56)";
+        ctx.lineWidth = 1.6;
+      }
 
       ctx.beginPath();
       points.forEach((pt, idx) => {
@@ -919,6 +995,37 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Show sea-lane status pill when HUD is visible
+      if (!this.showCornerRose) {
+        const anchorIdx = isSecondary ? 2 : 3;
+        const anchor = points[anchorIdx];
+        if (anchor && (isBlocked || (anyBlocked && !isBlocked))) {
+          const badgeText = isBlocked ? "ROUTE BLOCKED" : "ALT ROUTE OPEN";
+          const badgeW = 94;
+          const badgeH = 16;
+          const bx = anchor.x - badgeW * 0.5;
+          const by = isSecondary ? anchor.y - 28 : anchor.y + 16;
+
+          ctx.fillStyle = isBlocked ? "rgba(62, 16, 22, 0.88)" : "rgba(12, 54, 58, 0.88)";
+          ctx.strokeStyle = isBlocked ? "rgba(255, 118, 92, 0.85)" : "rgba(114, 224, 180, 0.88)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          if (typeof ctx.roundRect === "function") {
+            ctx.roundRect(bx, by, badgeW, badgeH, 4);
+          } else {
+            ctx.rect(bx, by, badgeW, badgeH);
+          }
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = isBlocked ? "#ffb5a6" : "#a4f5d3";
+          ctx.font = '700 8.5px "Segoe UI", sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(badgeText, anchor.x, by + badgeH * 0.5 + 0.5);
+        }
+      }
+
       if (!isSecondary && this.showCornerRose) {
         points.forEach((pt, idx) => {
           if (idx === 0 || idx === points.length - 1) return;
@@ -933,6 +1040,161 @@
       }
 
       ctx.restore();
+    }
+
+    drawDeclinationStorms(t) {
+      if (this.showCornerRose || this.declinationStorms.length === 0) {
+        return;
+      }
+
+      const ctx = this.ctx;
+      const paletteMap = {
+        Mild: { rgb: "86, 194, 196", core: "#7ee3ea", arc: "#a4f5f8" },
+        Moderate: { rgb: "245, 158, 66", core: "#ffc270", arc: "#ff8c3a" },
+        Severe: { rgb: "204, 118, 255", core: "#e6baff", arc: "#ff5c6a" },
+      };
+
+      this.declinationStorms.forEach((storm, idx) => {
+        if (storm.status !== "warning" && storm.status !== "active") {
+          return;
+        }
+        const pal = paletteMap[storm.intensity] || paletteMap.Moderate;
+        const r = storm.radius || 64;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 3.8 + idx);
+
+        ctx.save();
+        ctx.translate(storm.x, storm.y);
+
+        if (storm.status === "warning") {
+          const warnGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, r);
+          warnGrad.addColorStop(0, `rgba(${pal.rgb}, ${0.14 + pulse * 0.1})`);
+          warnGrad.addColorStop(1, `rgba(${pal.rgb}, 0)`);
+          ctx.fillStyle = warnGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Dashed warning perimeter
+          ctx.save();
+          ctx.rotate(t * 0.45);
+          ctx.setLineDash([7, 6]);
+          ctx.strokeStyle = `rgba(245, 191, 88, ${0.55 + pulse * 0.35})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // Brewing countdown progress ring
+          const ratio = Math.max(0, Math.min(1, storm.progress || 0));
+          ctx.strokeStyle = pal.core;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, r - 6, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * ratio);
+          ctx.stroke();
+
+          // Warning label pill
+          const secLeft = Math.max(1, Math.ceil(storm.remaining || 0));
+          const warnLabel = `STORM WARNING · ${storm.intensity.toUpperCase()} (${secLeft}s)`;
+          ctx.fillStyle = "rgba(38, 26, 10, 0.9)";
+          ctx.strokeStyle = "rgba(245, 191, 88, 0.85)";
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          if (typeof ctx.roundRect === "function") {
+            ctx.roundRect(-84, -12, 168, 22, 5);
+          } else {
+            ctx.rect(-84, -12, 168, 22);
+          }
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#ffe09c";
+          ctx.font = '700 9px "Segoe UI", sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(warnLabel, 0, -1);
+        } else {
+          // Active swirling declination storm cloud & magnetic distortion
+          const cloudGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, r);
+          cloudGrad.addColorStop(0, `rgba(${pal.rgb}, 0.52)`);
+          cloudGrad.addColorStop(0.55, "rgba(14, 24, 48, 0.72)");
+          cloudGrad.addColorStop(0.92, `rgba(${pal.rgb}, 0.28)`);
+          cloudGrad.addColorStop(1, `rgba(${pal.rgb}, 0)`);
+          ctx.fillStyle = cloudGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Counter-rotating storm vortex arms
+          for (let ring = 0; ring < 3; ring += 1) {
+            const ringR = r * (0.42 + ring * 0.24);
+            const speed = (ring % 2 === 0 ? 1 : -1.35) * (storm.intensity === "Severe" ? 2.1 : 1.3);
+            ctx.save();
+            ctx.rotate(t * speed + ring * 1.4);
+            ctx.strokeStyle = `rgba(${pal.rgb}, ${0.55 - ring * 0.1})`;
+            ctx.lineWidth = 2.2 - ring * 0.4;
+            ctx.setLineDash([16, 10]);
+            ctx.beginPath();
+            ctx.arc(0, 0, ringR, 0, Math.PI * 1.65);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Magnetic lightning arcs inside active zone
+          const boltCount = storm.intensity === "Severe" ? 4 : storm.intensity === "Moderate" ? 3 : 2;
+          ctx.strokeStyle = pal.core;
+          ctx.lineWidth = 1.6;
+          for (let b = 0; b < boltCount; b += 1) {
+            const baseAng = t * 2.2 + (b * Math.PI * 2) / boltCount;
+            const r1 = r * 0.25;
+            const r2 = r * 0.78;
+            const midAng = baseAng + Math.sin(t * 9 + b * 3) * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(baseAng) * r1, Math.sin(baseAng) * r1);
+            ctx.lineTo(Math.cos(midAng) * (r * 0.54), Math.sin(midAng) * (r * 0.54));
+            ctx.lineTo(Math.cos(baseAng + 0.18) * r2, Math.sin(baseAng + 0.18) * r2);
+            ctx.stroke();
+          }
+
+          // Outer hazard ring
+          ctx.strokeStyle = `rgba(${pal.rgb}, ${0.72 + pulse * 0.24})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r - 2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Blockade emblem + Storm Zone label
+          ctx.strokeStyle = pal.arc;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-7, -7);
+          ctx.lineTo(7, 7);
+          ctx.moveTo(7, -7);
+          ctx.lineTo(-7, 7);
+          ctx.stroke();
+
+          const activeLabel = `${storm.zone.toUpperCase()} · ${storm.intensity.toUpperCase()}`;
+          ctx.fillStyle = "rgba(12, 18, 34, 0.92)";
+          ctx.strokeStyle = pal.core;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          if (typeof ctx.roundRect === "function") {
+            ctx.roundRect(-86, r - 12, 172, 18, 4);
+          } else {
+            ctx.rect(-86, r - 12, 172, 18);
+          }
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = pal.core;
+          ctx.font = '700 8.5px "Segoe UI", sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(activeLabel, 0, r - 2.5);
+        }
+
+        ctx.restore();
+      });
     }
 
     drawOriginPortMarker() {
@@ -1283,6 +1545,14 @@
       { id: "port", label: "Port Bladder", stored: 0, max: 100 },
       { id: "starboard", label: "Stbd Bladder", stored: 0, max: 100 },
     ],
+    selectedRoute: "southern",
+    routes: {
+      southern: { id: "southern", name: "South Route", blocked: false },
+      northern: { id: "northern", name: "North Route", blocked: false },
+    },
+    stormStatus: "Clear",
+    stormIntensity: null,
+    storms: [],
   });
 
   /**
@@ -1584,6 +1854,7 @@
     constructor(mapRenderer) {
       this.mapRenderer = mapRenderer;
       this.elements = {
+        nav: document.getElementById("compass-nav"),
         dialBtn: document.getElementById("compass-dial-btn"),
         ticksGroup: document.getElementById("compass-ticks"),
         needle: document.getElementById("compass-azimuth-needle"),
@@ -1591,6 +1862,8 @@
         degreeValue: document.getElementById("compass-degree-value"),
         cardinalValue: document.getElementById("compass-cardinal-value"),
         destIndicator: document.getElementById("compass-dest-indicator"),
+        stormAlert: document.getElementById("compass-storm-alert"),
+        stormAlertText: document.getElementById("compass-storm-alert-text"),
       };
 
       this.playerPos = { x: 186, y: 318 };
@@ -1600,6 +1873,17 @@
       this.currentAngle = this.targetAngle;
       this.angularVelocity = 0;
       this.pingTimer = 0;
+
+      this.declinationAmplitude = 0;
+      this.declinationOffset = 0;
+      this.declinationTime = 0;
+      this.stormMeta = {
+        state: "clear",
+        intensity: null,
+        selectedRouteBlocked: false,
+        alternativeRouteName: null,
+        selectedRouteName: "South Route",
+      };
 
       this.buildDialTicks();
       this.syncReadouts();
@@ -1690,6 +1974,48 @@
       this.mapRenderer.triggerSightlinePulse();
     }
 
+    setDeclinationState(meta = {}) {
+      this.declinationAmplitude = Number(meta.interferenceDeg) || 0;
+      this.stormMeta = {
+        state: meta.state || "clear",
+        intensity: meta.intensity || null,
+        selectedRouteBlocked: Boolean(meta.selectedRouteBlocked),
+        alternativeRouteName: meta.alternativeRouteName || null,
+        selectedRouteName: meta.selectedRouteName || "South Route",
+      };
+
+      if (this.declinationAmplitude <= 0) {
+        this.declinationOffset = 0;
+      }
+
+      const { nav, stormAlert, stormAlertText } = this.elements;
+      const isDeclinationActive = this.stormMeta.state === "active" && this.declinationAmplitude > 0;
+      const isWarning = this.stormMeta.state === "warning";
+
+      if (nav) {
+        nav.classList.toggle("has-declination", isDeclinationActive);
+      }
+
+      if (stormAlert && stormAlertText) {
+        if (this.stormMeta.selectedRouteBlocked && this.stormMeta.alternativeRouteName) {
+          stormAlert.classList.remove("is-hidden", "is-warning");
+          stormAlertText.textContent = `Route Blocked · Switch ${this.stormMeta.alternativeRouteName}`;
+        } else if (isDeclinationActive) {
+          stormAlert.classList.remove("is-hidden", "is-warning");
+          stormAlertText.textContent = `${this.stormMeta.intensity} Declination ±${Math.round(this.declinationAmplitude)}°`;
+        } else if (isWarning) {
+          stormAlert.classList.remove("is-hidden");
+          stormAlert.classList.add("is-warning");
+          stormAlertText.textContent = `Storm Warning · ${this.stormMeta.intensity || "Brewing"}`;
+        } else {
+          stormAlert.classList.add("is-hidden");
+          stormAlert.classList.remove("is-warning");
+        }
+      }
+
+      this.syncReadouts();
+    }
+
     step(dt, reduceMotion = false) {
       if (this.pingTimer > 0) {
         this.pingTimer = Math.max(0, this.pingTimer - dt);
@@ -1698,14 +2024,26 @@
         }
       }
 
+      if (this.declinationAmplitude > 0) {
+        this.declinationTime += dt;
+        const wobble =
+          Math.sin(this.declinationTime * 3.1) * 0.72 +
+          Math.cos(this.declinationTime * 6.4) * 0.28;
+        this.declinationOffset = wobble * this.declinationAmplitude;
+      } else {
+        this.declinationOffset = 0;
+      }
+
+      const effectiveTarget = this.normalizeDegrees(this.targetAngle + this.declinationOffset);
+
       if (reduceMotion) {
-        this.currentAngle = this.targetAngle;
+        this.currentAngle = effectiveTarget;
         this.angularVelocity = 0;
         this.syncReadouts();
         return;
       }
 
-      const delta = ((this.targetAngle - this.currentAngle + 540) % 360) - 180;
+      const delta = ((effectiveTarget - this.currentAngle + 540) % 360) - 180;
       const stiffness = 42;
       const damping = 8.5;
 
@@ -1732,7 +2070,12 @@
         cardinalValue.textContent = this.formatCompassCardinal(displayDeg);
       }
       if (destIndicator) {
-        destIndicator.textContent = `Dest ${String(targetDeg).padStart(3, "0")}° · ${this.destination.name}`;
+        if (this.stormMeta?.selectedRouteBlocked && this.stormMeta?.alternativeRouteName) {
+          destIndicator.textContent = `Blocked · Plot ${this.stormMeta.alternativeRouteName}`;
+        } else {
+          const routeTag = this.stormMeta?.selectedRouteName || "Bellows Haven";
+          destIndicator.textContent = `Dest ${String(targetDeg).padStart(3, "0")}° · ${routeTag}`;
+        }
       }
     }
 
@@ -1743,6 +2086,9 @@
         targetDegrees: Math.round(this.targetAngle) % 360,
         currentDegrees: Math.round(this.currentAngle) % 360,
         cardinal: this.formatCompassCardinal(this.currentAngle),
+        declinationOffset: Number(this.declinationOffset.toFixed(1)),
+        declinationAmplitude: this.declinationAmplitude,
+        routeBlocked: Boolean(this.stormMeta?.selectedRouteBlocked),
       };
     }
   }
@@ -1782,29 +2128,54 @@
       this.active = false;
       this.wakeTimer = 0;
       this.toastTimer = 0;
+      this.selectedRouteId = "southern";
+      this.stormObstacles = [];
+      this.stormToastCooldown = 0;
 
       this.reset();
     }
 
     reset() {
-      const route = this.mapRenderer.primaryRoute;
-      const start = route[0];
-      const dest = route[route.length - 1];
+      const start = this.mapRenderer.primaryRoute[0];
+      const dest = this.mapRenderer.primaryRoute[this.mapRenderer.primaryRoute.length - 1];
 
       this.pos = { x: start.x, y: start.y };
       this.vel = { x: 0, y: 0 };
       this.heading = Math.atan2(dest.x - start.x, -(dest.y - start.y));
 
-      this.checkpoints = route.slice(1).map((pt, idx) => ({
-        x: pt.x,
-        y: pt.y,
-        name: pt.name || `Waypoint ${idx + 1}`,
-        reached: false,
-        ripple: 0,
-      }));
+      const buildCheckpoints = (pts) =>
+        pts.slice(1).map((pt, idx) => ({
+          x: pt.x,
+          y: pt.y,
+          name: pt.name || `Waypoint ${idx + 1}`,
+          reached: false,
+          ripple: 0,
+        }));
+
+      this.routeCheckpoints = {
+        southern: buildCheckpoints(this.mapRenderer.primaryRoute),
+        northern: buildCheckpoints(this.mapRenderer.secondaryRoute),
+      };
+      this.selectedRouteId = "southern";
+      this.checkpoints = this.routeCheckpoints.southern;
 
       this.mapRenderer.setCheckpoints(this.checkpoints);
       this.syncVisuals(0);
+    }
+
+    setSelectedRoute(routeId) {
+      if (!this.routeCheckpoints || !this.routeCheckpoints[routeId]) {
+        return;
+      }
+      this.selectedRouteId = routeId;
+      this.checkpoints = this.routeCheckpoints[routeId];
+      this.mapRenderer.setCheckpoints(this.checkpoints);
+      const proj = this.projectOntoSeaRoute(this.pos.x, this.pos.y);
+      this.syncVisuals(proj.progressRatio, this.getSpeedRatio());
+    }
+
+    setStormObstacles(storms) {
+      this.stormObstacles = Array.isArray(storms) ? storms : [];
     }
 
     setActive(isActive) {
@@ -1869,10 +2240,14 @@
     }
 
     /**
-     * Find closest point and route arc-length distance along the sampled sea lane.
+     * Find closest point and route arc-length distance along the selected sea lane.
      */
     projectOntoSeaRoute(x, y) {
-      const { samples, totalLength } = this.mapRenderer.sampledPrimaryRoute;
+      const routeEntry =
+        this.mapRenderer.routes?.[this.selectedRouteId] || {
+          sampled: this.mapRenderer.sampledPrimaryRoute,
+        };
+      const { samples, totalLength } = routeEntry.sampled;
       let bestDistSq = Infinity;
       let closestX = x;
       let closestY = y;
@@ -1915,6 +2290,9 @@
           this.elements.toast.classList.add("is-hidden");
         }
       }
+      if (this.stormToastCooldown > 0) {
+        this.stormToastCooldown = Math.max(0, this.stormToastCooldown - dt);
+      }
 
       if (!this.active) {
         return;
@@ -1945,14 +2323,47 @@
       if (proj.distance > channelRadius) {
         const nx = (nextX - proj.closestX) / proj.distance;
         const ny = (nextY - proj.closestY) / proj.distance;
-        nextX = proj.closestX + nx * channelRadius;
-        nextY = proj.closestY + ny * channelRadius;
+        const targetX = proj.closestX + nx * channelRadius;
+        const targetY = proj.closestY + ny * channelRadius;
+        const excess = proj.distance - channelRadius;
 
-        // Dampen outward normal velocity for smooth edge gliding
-        const vn = this.vel.x * nx + this.vel.y * ny;
-        if (vn > 0) {
-          this.vel.x -= vn * nx;
-          this.vel.y -= vn * ny;
+        if (excess > 16 && !reduceMotion) {
+          // Smoothly guide vessel onto newly selected alternative sea lane
+          const pull = Math.min(excess, this.maxSpeed * 3.2 * dt);
+          nextX -= nx * pull;
+          nextY -= ny * pull;
+        } else {
+          nextX = targetX;
+          nextY = targetY;
+
+          // Dampen outward normal velocity for smooth edge gliding
+          const vn = this.vel.x * nx + this.vel.y * ny;
+          if (vn > 0) {
+            this.vel.x -= vn * nx;
+            this.vel.y -= vn * ny;
+          }
+        }
+      }
+
+      // Prevent sailing into active declination storm obstacle zones
+      for (const storm of this.stormObstacles) {
+        if (storm.status !== "active") {
+          continue;
+        }
+        const dx = nextX - storm.x;
+        const dy = nextY - storm.y;
+        const dist = Math.hypot(dx, dy);
+        const safeRadius = (storm.radius || 64) + 6;
+        if (dist < safeRadius) {
+          const nx = dist > 0.001 ? dx / dist : -1;
+          const ny = dist > 0.001 ? dy / dist : 0;
+          nextX = storm.x + nx * safeRadius;
+          nextY = storm.y + ny * safeRadius;
+          const vn = this.vel.x * nx + this.vel.y * ny;
+          if (vn < 0) {
+            this.vel.x -= vn * nx;
+            this.vel.y -= vn * ny;
+          }
         }
       }
 
@@ -2927,6 +3338,360 @@
   }
 
   /**
+   * Dynamic Declination Storm System.
+   * Manages dynamic storm zones (warning -> active -> clear) across sea routes with
+   * Mild, Moderate, and Severe intensities, compass interference, and alternative routing.
+   */
+  class DeclinationStormSystem {
+    constructor(gameState, mapRenderer, compass, player, airPressure, sound) {
+      this.gameState = gameState;
+      this.mapRenderer = mapRenderer;
+      this.compass = compass;
+      this.player = player;
+      this.airPressure = airPressure;
+      this.sound = sound;
+
+      this.elements = {
+        bar: document.getElementById("hud-storm-bar"),
+        statusText: document.getElementById("hud-storm-status-text"),
+        intensityTag: document.getElementById("hud-storm-intensity"),
+        routeBtnSouthern: document.getElementById("btn-route-southern"),
+        routeBtnNorthern: document.getElementById("btn-route-northern"),
+        routeStatusSouthern: document.getElementById("route-status-southern"),
+        routeStatusNorthern: document.getElementById("route-status-northern"),
+      };
+
+      this.intensitySpecs = {
+        Mild: { declinationDeg: 14, activeDuration: 8.5, warningDuration: 4.0 },
+        Moderate: { declinationDeg: 26, activeDuration: 10.0, warningDuration: 4.5 },
+        Severe: { declinationDeg: 42, activeDuration: 11.5, warningDuration: 5.0 },
+      };
+
+      this.stormCatalog = [
+        {
+          id: "storm-gale-sound",
+          zone: "Gale Sound",
+          routeId: "southern",
+          x: 520,
+          y: 535,
+          radius: 66,
+          intensity: "Moderate",
+        },
+        {
+          id: "storm-highcrown",
+          zone: "Highcrown Strait",
+          routeId: "northern",
+          x: 645,
+          y: 106,
+          radius: 62,
+          intensity: "Mild",
+        },
+        {
+          id: "storm-azure-channel",
+          zone: "Azure Channel",
+          routeId: "southern",
+          x: 840,
+          y: 470,
+          radius: 74,
+          intensity: "Severe",
+        },
+        {
+          id: "storm-bastion-bank",
+          zone: "Bastion Bank",
+          routeId: "northern",
+          x: 878,
+          y: 132,
+          radius: 68,
+          intensity: "Severe",
+        },
+      ];
+
+      this.calmDuration = 3.2;
+      this.calmTimer = this.calmDuration;
+      this.catalogIndex = 0;
+      this.activeStorm = null;
+
+      this.syncAll();
+    }
+
+    /**
+     * Spawn the next storm in warning state before activating its hazard blockade.
+     */
+    triggerStorm(indexOrId = this.catalogIndex, immediateActive = false) {
+      let template = null;
+      if (typeof indexOrId === "string") {
+        template = this.stormCatalog.find((s) => s.id === indexOrId);
+      } else {
+        const idx = ((Number(indexOrId) || 0) % this.stormCatalog.length + this.stormCatalog.length) % this.stormCatalog.length;
+        template = this.stormCatalog[idx];
+      }
+      if (!template) {
+        return null;
+      }
+
+      const spec = this.intensitySpecs[template.intensity] || this.intensitySpecs.Moderate;
+      const status = immediateActive ? "active" : "warning";
+      const duration = immediateActive ? spec.activeDuration : spec.warningDuration;
+
+      this.activeStorm = {
+        ...template,
+        status,
+        duration,
+        remaining: duration,
+        progress: immediateActive ? 1 : 0,
+        declinationDeg: spec.declinationDeg,
+      };
+
+      this.calmTimer = 0;
+      this.syncAll();
+
+      if (status === "warning") {
+        this.sound.playWarning();
+        this.airPressure.showMessage(
+          `Storm Warning: ${this.activeStorm.intensity} cell forming over ${this.activeStorm.zone}`
+        );
+      } else {
+        this.announceActiveStorm();
+      }
+
+      return this.getState();
+    }
+
+    announceActiveStorm() {
+      if (!this.activeStorm) return;
+      const blockedRoute = this.gameState.routes[this.activeStorm.routeId];
+      const altId = this.activeStorm.routeId === "southern" ? "northern" : "southern";
+      const altRoute = this.gameState.routes[altId];
+
+      this.sound.playWarning();
+      this.airPressure.showMessage(
+        `${this.activeStorm.intensity} Storm in ${this.activeStorm.zone} — ${blockedRoute.name} Blocked! Use ${altRoute.name}`
+      );
+    }
+
+    clearStorms() {
+      this.activeStorm = null;
+      this.calmTimer = this.calmDuration;
+      this.syncAll();
+    }
+
+    /**
+     * Allow player to select an unblocked navigation route; reject storm-blocked routes.
+     */
+    selectRoute(routeId) {
+      const route = this.gameState.routes[routeId];
+      if (!route) {
+        return false;
+      }
+
+      if (route.blocked) {
+        const altId = routeId === "southern" ? "northern" : "southern";
+        const altName = this.gameState.routes[altId].name;
+        this.sound.playWarning();
+        this.airPressure.showMessage(
+          `${route.name} is blocked by Declination Storm — Sail ${altName}!`
+        );
+        return false;
+      }
+
+      const changed = this.gameState.selectedRoute !== routeId;
+      this.gameState.selectedRoute = routeId;
+      this.player.setSelectedRoute(routeId);
+      this.sound.playClick();
+      this.syncAll();
+
+      if (changed) {
+        this.airPressure.showMessage(`Course plotted: ${route.name} to Bellows Haven`);
+      }
+      return true;
+    }
+
+    step(dt, isHudActive = false) {
+      if (!isHudActive) {
+        return;
+      }
+
+      if (!this.activeStorm) {
+        this.calmTimer = Math.max(0, this.calmTimer - dt);
+        if (this.calmTimer <= 0) {
+          this.triggerStorm(this.catalogIndex, false);
+        }
+        return;
+      }
+
+      this.activeStorm.remaining = Math.max(0, this.activeStorm.remaining - dt);
+
+      if (this.activeStorm.status === "warning") {
+        this.activeStorm.progress =
+          this.activeStorm.duration > 0
+            ? 1 - this.activeStorm.remaining / this.activeStorm.duration
+            : 1;
+
+        if (this.activeStorm.remaining <= 0) {
+          const spec =
+            this.intensitySpecs[this.activeStorm.intensity] || this.intensitySpecs.Moderate;
+          this.activeStorm.status = "active";
+          this.activeStorm.duration = spec.activeDuration;
+          this.activeStorm.remaining = spec.activeDuration;
+          this.activeStorm.progress = 1;
+          this.syncAll();
+          this.announceActiveStorm();
+          return;
+        }
+      } else if (this.activeStorm.status === "active") {
+        if (this.activeStorm.remaining <= 0) {
+          const clearedZone = this.activeStorm.zone;
+          this.catalogIndex = (this.catalogIndex + 1) % this.stormCatalog.length;
+          this.activeStorm = null;
+          this.calmTimer = this.calmDuration;
+          this.syncAll();
+          this.airPressure.showMessage(`${clearedZone} Declination Storm dissipated — Sea Lanes Clear`);
+          return;
+        }
+      }
+
+      this.syncAll();
+    }
+
+    syncAll() {
+      const storm = this.activeStorm;
+      const isWarning = storm?.status === "warning";
+      const isActive = storm?.status === "active";
+
+      this.gameState.routes.southern.blocked = Boolean(isActive && storm.routeId === "southern");
+      this.gameState.routes.northern.blocked = Boolean(isActive && storm.routeId === "northern");
+      this.gameState.storms = storm ? [{ ...storm }] : [];
+      this.gameState.stormStatus = isActive ? "Active" : isWarning ? "Warning" : "Clear";
+      this.gameState.stormIntensity = storm ? storm.intensity : null;
+
+      this.mapRenderer.setDeclinationStorms(this.gameState.storms);
+      this.mapRenderer.setRouteVisualState(this.gameState.selectedRoute, this.gameState.routes);
+      this.player.setStormObstacles(this.gameState.storms);
+
+      const selectedId = this.gameState.selectedRoute;
+      const selectedRoute = this.gameState.routes[selectedId];
+      const altId = selectedId === "southern" ? "northern" : "southern";
+      const altRoute = this.gameState.routes[altId];
+
+      this.compass.setDeclinationState({
+        interferenceDeg: isActive ? storm.declinationDeg : 0,
+        state: isActive ? "active" : isWarning ? "warning" : "clear",
+        intensity: storm ? storm.intensity : null,
+        selectedRouteBlocked: Boolean(selectedRoute?.blocked),
+        alternativeRouteName: !altRoute.blocked ? altRoute.name : null,
+        selectedRouteName: selectedRoute.name,
+      });
+
+      this.syncUI();
+    }
+
+    syncUI() {
+      const {
+        bar,
+        statusText,
+        intensityTag,
+        routeBtnSouthern,
+        routeBtnNorthern,
+        routeStatusSouthern,
+        routeStatusNorthern,
+      } = this.elements;
+
+      const storm = this.activeStorm;
+      const isWarning = storm?.status === "warning";
+      const isActive = storm?.status === "active";
+      const intensityLower = storm ? storm.intensity.toLowerCase() : "clear";
+
+      if (bar) {
+        bar.classList.toggle("is-clear", !storm);
+        bar.classList.toggle("is-warning", Boolean(isWarning));
+        bar.classList.toggle("is-active", Boolean(isActive));
+        bar.classList.toggle("is-severe", Boolean(isActive && storm.intensity === "Severe"));
+      }
+
+      if (statusText) {
+        if (isActive) {
+          const secs = Math.ceil(storm.remaining);
+          statusText.textContent = `${storm.zone} Blocked (${secs}s)`;
+        } else if (isWarning) {
+          const secs = Math.ceil(storm.remaining);
+          statusText.textContent = `Storm Warning: ${storm.zone} (${secs}s)`;
+        } else {
+          statusText.textContent = "Sea Lanes Clear";
+        }
+      }
+
+      if (intensityTag) {
+        intensityTag.className = "storm-intensity-tag";
+        if (isWarning) {
+          intensityTag.classList.add("is-warning");
+          intensityTag.textContent = `WARN · ${storm.intensity.toUpperCase()}`;
+        } else if (isActive) {
+          intensityTag.classList.add(`is-${intensityLower}`);
+          intensityTag.textContent = storm.intensity.toUpperCase();
+        } else {
+          intensityTag.classList.add("is-clear");
+          intensityTag.textContent = "CALM";
+        }
+      }
+
+      const selectedId = this.gameState.selectedRoute;
+      const selectedBlocked = Boolean(this.gameState.routes[selectedId]?.blocked);
+
+      const syncRouteButton = (routeId, btn, pill) => {
+        const route = this.gameState.routes[routeId];
+        const isSelected = selectedId === routeId;
+        const isBlocked = Boolean(route.blocked);
+        const isRecommended = selectedBlocked && !isBlocked;
+
+        if (btn) {
+          btn.classList.toggle("is-selected", isSelected);
+          btn.classList.toggle("is-blocked", isBlocked);
+          btn.classList.toggle("is-recommended", isRecommended);
+          btn.disabled = isBlocked;
+          btn.setAttribute("aria-pressed", String(isSelected));
+          btn.title = isBlocked
+            ? `${route.name} is temporarily blocked by Declination Storm`
+            : `Navigate along ${route.name}`;
+        }
+
+        if (pill) {
+          if (isBlocked) {
+            pill.textContent = "BLOCKED";
+          } else if (isSelected) {
+            pill.textContent = "ACTIVE";
+          } else if (isRecommended) {
+            pill.textContent = "ALT OPEN";
+          } else {
+            pill.textContent = "OPEN";
+          }
+        }
+      };
+
+      syncRouteButton("southern", routeBtnSouthern, routeStatusSouthern);
+      syncRouteButton("northern", routeBtnNorthern, routeStatusNorthern);
+    }
+
+    getState() {
+      return {
+        selectedRoute: this.gameState.selectedRoute,
+        routes: {
+          southern: { ...this.gameState.routes.southern },
+          northern: { ...this.gameState.routes.northern },
+        },
+        stormStatus: this.gameState.stormStatus,
+        stormIntensity: this.gameState.stormIntensity,
+        activeStorm: this.activeStorm
+          ? {
+              ...this.activeStorm,
+              remaining: Number(this.activeStorm.remaining.toFixed(2)),
+            }
+          : null,
+        calmRemaining: Number(this.calmTimer.toFixed(2)),
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -2954,6 +3719,14 @@
       this.ambientCycle = new AmbientCycleSystem(
         this.gameState,
         this.hud,
+        this.airPressure,
+        this.sound
+      );
+      this.storms = new DeclinationStormSystem(
+        this.gameState,
+        this.mapRenderer,
+        this.compass,
+        this.player,
         this.airPressure,
         this.sound
       );
@@ -3161,6 +3934,13 @@
         });
       });
 
+      document.querySelectorAll("[data-route-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const routeId = btn.getAttribute("data-route-id");
+          this.storms.selectRoute(routeId);
+        });
+      });
+
       // Close modal buttons & backdrop click
       Object.values(modals).forEach((modalEl) => {
         if (!modalEl) return;
@@ -3343,6 +4123,7 @@
       this.airBladders.step(dt);
       this.ambientCycle.step(dt, isActive);
       this.forge.step(dt, isActive);
+      this.storms.step(dt, isActive);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }

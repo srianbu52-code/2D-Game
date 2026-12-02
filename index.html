@@ -283,6 +283,43 @@
           </div>
         </div>
 
+        <!-- Declination Storm Status & Alternative Route Navigation Bar -->
+        <div
+          id="hud-storm-bar"
+          class="hud-plaque hud-storm-bar is-clear"
+          role="region"
+          aria-label="Declination Storm & Sea Route Control"
+        >
+          <div id="hud-storm-badge" class="storm-status-group" role="status" aria-live="polite">
+            <span class="storm-beacon" aria-hidden="true"></span>
+            <span id="hud-storm-status-text" class="storm-status-text">Sea Lanes Clear</span>
+            <span id="hud-storm-intensity" class="storm-intensity-tag is-clear">CALM</span>
+          </div>
+
+          <div class="storm-route-controls" role="group" aria-label="Select Sea Route">
+            <button
+              id="btn-route-southern"
+              class="storm-route-btn is-selected"
+              type="button"
+              data-route-id="southern"
+              aria-label="Select South Route"
+            >
+              <span>South</span>
+              <span id="route-status-southern" class="route-pill-tag">ACTIVE</span>
+            </button>
+            <button
+              id="btn-route-northern"
+              class="storm-route-btn"
+              type="button"
+              data-route-id="northern"
+              aria-label="Select North Route"
+            >
+              <span>North</span>
+              <span id="route-status-northern" class="route-pill-tag">OPEN</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Bottom-Center Instrument Console: Air Pressure & Forge Temperature -->
         <div class="hud-bottom-dock">
           <!-- Air Pressure Gauge -->
@@ -633,6 +670,10 @@
               <span id="compass-dest-indicator" class="compass-dest-text">
                 Dest: Bellows Haven
               </span>
+            </div>
+            <div id="compass-storm-alert" class="compass-storm-alert is-hidden" role="status" aria-live="polite">
+              <span class="compass-alert-dot" aria-hidden="true"></span>
+              <span id="compass-storm-alert-text">Magnetic Interference</span>
             </div>
           </div>
         </section>
