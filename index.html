@@ -469,12 +469,107 @@
           </span>
         </div>
 
-        <!-- Interactive 2D Bellows Rig Machine (Bottom-Right Engine Deck) -->
-        <section
-          id="bellows-rig"
-          class="hud-plaque bellows-rig"
-          aria-label="Bellows Rig Machine"
-        >
+        <!-- Right Engine Deck: Air Bladder Storage Rack + Bellows Rig -->
+        <div class="engine-deck-right">
+          <!-- Air Bladder Storage System -->
+          <section
+            id="air-bladders"
+            class="hud-plaque air-bladders"
+            aria-label="Air Bladder Storage Units"
+          >
+            <header class="bladders-header">
+              <span class="hud-label">Air Bladders</span>
+              <span class="bladders-total-wrap" title="Total Stored Air Capacity">
+                <span class="hud-label">Total</span>
+                <strong id="bladders-total-value" class="bladders-total-num">0%</strong>
+              </span>
+            </header>
+
+            <div class="bladders-grid">
+              <!-- Bladder 1: Port -->
+              <div
+                id="bladder-card-port"
+                class="bladder-unit is-empty"
+                data-bladder-id="port"
+              >
+                <div class="bladder-unit-top">
+                  <span class="bladder-name">Port</span>
+                  <span id="bladder-status-port" class="bladder-badge is-empty">EMPTY</span>
+                </div>
+
+                <div class="bladder-vessel" aria-hidden="true">
+                  <span class="bladder-cap bladder-cap--top"></span>
+                  <div class="bladder-chamber">
+                    <div id="bladder-fill-port" class="bladder-fill" style="height: 0%;">
+                      <span class="bladder-bubbles"></span>
+                    </div>
+                    <span class="bladder-ribs"></span>
+                  </div>
+                  <span class="bladder-cap bladder-cap--bottom"></span>
+                </div>
+
+                <strong id="bladder-pct-port" class="bladder-pct">0%</strong>
+
+                <button
+                  id="btn-fill-port"
+                  class="bladder-fill-btn"
+                  type="button"
+                  data-fill-bladder="port"
+                  aria-label="Transfer compressed air into Port Bladder"
+                >
+                  + Fill
+                </button>
+              </div>
+
+              <!-- Bladder 2: Starboard -->
+              <div
+                id="bladder-card-starboard"
+                class="bladder-unit is-empty"
+                data-bladder-id="starboard"
+              >
+                <div class="bladder-unit-top">
+                  <span class="bladder-name">Stbd</span>
+                  <span id="bladder-status-starboard" class="bladder-badge is-empty">EMPTY</span>
+                </div>
+
+                <div class="bladder-vessel" aria-hidden="true">
+                  <span class="bladder-cap bladder-cap--top"></span>
+                  <div class="bladder-chamber">
+                    <div id="bladder-fill-starboard" class="bladder-fill" style="height: 0%;">
+                      <span class="bladder-bubbles"></span>
+                    </div>
+                    <span class="bladder-ribs"></span>
+                  </div>
+                  <span class="bladder-cap bladder-cap--bottom"></span>
+                </div>
+
+                <strong id="bladder-pct-starboard" class="bladder-pct">0%</strong>
+
+                <button
+                  id="btn-fill-starboard"
+                  class="bladder-fill-btn"
+                  type="button"
+                  data-fill-bladder="starboard"
+                  aria-label="Transfer compressed air into Starboard Bladder"
+                >
+                  + Fill
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Brass Manifold Pipe Coupling Bellows Rig to Air Bladders -->
+          <div id="bladder-manifold" class="bladder-manifold" aria-hidden="true">
+            <span class="manifold-pipe"></span>
+            <span class="manifold-surge"></span>
+          </div>
+
+          <!-- Interactive 2D Bellows Rig Machine (Bottom-Right Engine Deck) -->
+          <section
+            id="bellows-rig"
+            class="hud-plaque bellows-rig"
+            aria-label="Bellows Rig Machine"
+          >
           <header class="bellows-header">
             <span class="hud-label">Bellows Rig</span>
             <span
@@ -582,6 +677,7 @@
             </button>
           </div>
         </section>
+        </div>
       </aside>
 
       <!-- Pre-Gameplay Launch Staging Overlay (Kept for optional fallback / compatibility) -->

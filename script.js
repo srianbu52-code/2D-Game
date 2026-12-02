@@ -159,6 +159,20 @@
       this.playTone(150, 0.14, "triangle", 0.06, 95);
       this.playTone(280, 0.22, "sine", 0.035, 520);
     }
+
+    playAirTransfer() {
+      if (!this.enabled) {
+        return;
+      }
+      this.playTone(340, 0.16, "sine", 0.045, 590);
+    }
+
+    playWarning() {
+      if (!this.enabled) {
+        return;
+      }
+      this.playTone(210, 0.12, "triangle", 0.05, 165);
+    }
   }
 
   /**
@@ -1201,6 +1215,10 @@
     bellowsActive: false,
     bellowsPumpCount: 0,
     usingStoredAir: false,
+    airBladders: [
+      { id: "port", label: "Port Bladder", stored: 0, max: 100 },
+      { id: "starboard", label: "Stbd Bladder", stored: 0, max: 100 },
+    ],
   });
 
   /**
@@ -2071,14 +2089,18 @@
       this.manualConsuming = Boolean(isConsuming);
     }
 
-    showMaxPressureMessage() {
+    showMessage(text) {
       const { toast, toastText } = this.elements;
       if (!toast) return;
       if (toastText) {
-        toastText.textContent = "Maximum Air Pressure Reached (100%)";
+        toastText.textContent = text;
       }
       toast.classList.remove("is-hidden");
       this.toastTimer = 2.6;
+    }
+
+    showMaxPressureMessage() {
+      this.showMessage("Maximum Air Pressure Reached (100%)");
     }
 
     step(dt, isHudActive = false) {
@@ -2121,6 +2143,217 @@
   }
 
   /**
+   * Air Bladder Storage System.
+   * Connects directly to the centralized gameState and AirPressureSystem,
+   * transferring compressed air 1:1 from the Bellows Rig without duplication.
+   */
+  class AirBladderSystem {
+    constructor(gameState, airPressure, sound) {
+      this.gameState = gameState;
+      this.airPressure = airPressure;
+      this.sound = sound;
+
+      this.defaultTransferAmount = 15;
+      this.fillTimers = new Map();
+      this.manifoldTimer = 0;
+
+      this.elements = {
+        manifold: document.getElementById("bladder-manifold"),
+        totalValue: document.getElementById("bladders-total-value"),
+        bladders: new Map(),
+      };
+
+      for (const bladder of this.gameState.airBladders) {
+        this.elements.bladders.set(bladder.id, {
+          card: document.getElementById(`bladder-card-${bladder.id}`),
+          fill: document.getElementById(`bladder-fill-${bladder.id}`),
+          pct: document.getElementById(`bladder-pct-${bladder.id}`),
+          badge: document.getElementById(`bladder-status-${bladder.id}`),
+          btn: document.getElementById(`btn-fill-${bladder.id}`),
+        });
+      }
+
+      this.syncUI();
+    }
+
+    findBladder(bladderId) {
+      return this.gameState.airBladders.find((b) => b.id === bladderId) || null;
+    }
+
+    /**
+     * Transfer compressed air from the Bellows Rig pressure tank into a target bladder.
+     * Conserves total air strictly (amount added to bladder === amount deducted from rig).
+     */
+    transferFromBellows(bladderId, requestedAmount = this.defaultTransferAmount) {
+      const bladder = this.findBladder(bladderId);
+      if (!bladder) {
+        return { transferred: 0, reason: "invalid_bladder" };
+      }
+
+      if (bladder.stored >= bladder.max) {
+        this.sound.playWarning();
+        this.airPressure.showMessage(`${bladder.label} is Full (100%)`);
+        this.syncUI();
+        return { transferred: 0, reason: "full", bladderId };
+      }
+
+      const rigAvailable = Math.max(0, this.gameState.airPressure);
+      if (rigAvailable <= 0.0001) {
+        this.sound.playWarning();
+        this.airPressure.showMessage("Bellows Air Empty (0%) — Operate Bellows");
+        this.syncUI();
+        return { transferred: 0, reason: "empty_rig", bladderId };
+      }
+
+      const remainingSpace = bladder.max - bladder.stored;
+      const amount = Math.max(0, Number(requestedAmount) || 0);
+      const actualTransfer = Math.min(amount, rigAvailable, remainingSpace);
+
+      if (actualTransfer <= 0) {
+        return { transferred: 0, reason: "none", bladderId };
+      }
+
+      // 1:1 Conserved transfer through centralized gameState
+      this.airPressure.setPressure(this.gameState.airPressure - actualTransfer);
+      bladder.stored = Math.min(bladder.max, bladder.stored + actualTransfer);
+
+      this.triggerFillAnimation(bladder.id);
+      this.sound.playAirTransfer();
+      this.syncUI();
+
+      if (bladder.stored >= bladder.max) {
+        this.airPressure.showMessage(`${bladder.label} Full (100%)`);
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("compassBellows:bladderTransfer", {
+          detail: {
+            bladderId: bladder.id,
+            transferred: actualTransfer,
+            state: this.getState(),
+          },
+        })
+      );
+
+      return { transferred: actualTransfer, reason: "ok", bladderId };
+    }
+
+    /**
+     * Draw stored air out of a specific bladder (prepared for future systems).
+     */
+    consumeFromBladder(bladderId, amount) {
+      const bladder = this.findBladder(bladderId);
+      if (!bladder) return 0;
+
+      const drain = Math.min(bladder.stored, Math.max(0, Number(amount) || 0));
+      bladder.stored = Math.max(0, bladder.stored - drain);
+      this.syncUI();
+
+      if (bladder.stored <= 0) {
+        this.airPressure.showMessage(`${bladder.label} Empty (0%)`);
+      }
+      return drain;
+    }
+
+    triggerFillAnimation(bladderId) {
+      const ui = this.elements.bladders.get(bladderId);
+      if (ui?.card) {
+        ui.card.classList.remove("is-filling");
+        void ui.card.offsetWidth;
+        ui.card.classList.add("is-filling");
+        this.fillTimers.set(bladderId, 0.65);
+      }
+      if (this.elements.manifold) {
+        this.elements.manifold.classList.remove("is-surging");
+        void this.elements.manifold.offsetWidth;
+        this.elements.manifold.classList.add("is-surging");
+        this.manifoldTimer = 0.55;
+      }
+    }
+
+    step(dt) {
+      if (this.manifoldTimer > 0) {
+        this.manifoldTimer = Math.max(0, this.manifoldTimer - dt);
+        if (this.manifoldTimer === 0 && this.elements.manifold) {
+          this.elements.manifold.classList.remove("is-surging");
+        }
+      }
+
+      for (const [bladderId, timer] of this.fillTimers.entries()) {
+        const next = Math.max(0, timer - dt);
+        if (next === 0) {
+          this.fillTimers.delete(bladderId);
+          const ui = this.elements.bladders.get(bladderId);
+          if (ui?.card) {
+            ui.card.classList.remove("is-filling");
+          }
+        } else {
+          this.fillTimers.set(bladderId, next);
+        }
+      }
+    }
+
+    syncUI() {
+      let totalStored = 0;
+      let totalMax = 0;
+
+      for (const bladder of this.gameState.airBladders) {
+        const clampedStored = Math.max(0, Math.min(bladder.max, bladder.stored));
+        bladder.stored = clampedStored;
+        totalStored += clampedStored;
+        totalMax += bladder.max;
+
+        const pct = Math.round((clampedStored / bladder.max) * 100);
+        const isEmpty = pct <= 0;
+        const isFull = pct >= 100;
+        const ui = this.elements.bladders.get(bladder.id);
+
+        if (!ui) continue;
+        if (ui.fill) {
+          ui.fill.style.height = `${pct}%`;
+        }
+        if (ui.pct) {
+          ui.pct.textContent = `${pct}%`;
+        }
+        if (ui.card) {
+          ui.card.classList.toggle("is-empty", isEmpty);
+          ui.card.classList.toggle("is-full", isFull);
+        }
+        if (ui.badge) {
+          ui.badge.classList.toggle("is-empty", isEmpty);
+          ui.badge.classList.toggle("is-full", isFull);
+          ui.badge.classList.toggle("is-storing", !isEmpty && !isFull);
+          ui.badge.textContent = isEmpty ? "EMPTY" : isFull ? "FULL" : "STORING";
+        }
+      }
+
+      if (this.elements.totalValue) {
+        const totalPct = totalMax > 0 ? Math.round((totalStored / totalMax) * 100) : 0;
+        this.elements.totalValue.textContent = `${totalPct}% (${Math.round(totalStored)}/${totalMax})`;
+      }
+    }
+
+    getState() {
+      const totalStored = this.gameState.airBladders.reduce((acc, b) => acc + b.stored, 0);
+      const totalCapacity = this.gameState.airBladders.reduce((acc, b) => acc + b.max, 0);
+      return {
+        totalStored,
+        totalCapacity,
+        totalPercentage: totalCapacity > 0 ? Math.round((totalStored / totalCapacity) * 100) : 0,
+        bladders: this.gameState.airBladders.map((b) => ({
+          id: b.id,
+          label: b.label,
+          stored: b.stored,
+          max: b.max,
+          percentage: Math.round((b.stored / b.max) * 100),
+          isEmpty: b.stored <= 0,
+          isFull: b.stored >= b.max,
+        })),
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -2137,6 +2370,7 @@
       this.player = new PlayerController(this.mapRenderer, this.compass, this.hud, this.sound);
       this.bellows = new BellowsRig(this.sound, this.gameState);
       this.airPressure = new AirPressureSystem(this.gameState, this.hud, this.bellows, this.player);
+      this.airBladders = new AirBladderSystem(this.gameState, this.airPressure, this.sound);
 
       this.assets = {
         images: new Map(),
@@ -2327,6 +2561,13 @@
         });
       }
 
+      document.querySelectorAll("[data-fill-bladder]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-fill-bladder");
+          this.airBladders.transferFromBellows(id);
+        });
+      });
+
       // Close modal buttons & backdrop click
       Object.values(modals).forEach((modalEl) => {
         if (!modalEl) return;
@@ -2505,6 +2746,7 @@
       this.player.step(dt, reduceMotion);
       this.bellows.step(dt);
       this.airPressure.step(dt, this.state === GameState.HUD && !this.activeModal);
+      this.airBladders.step(dt);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }

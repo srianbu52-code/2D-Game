@@ -1709,19 +1709,283 @@ body {
 }
 
 /* ==========================================================================
-   Interactive 2D Bellows Rig Machine (Bottom-Right Engine Deck)
+   Right Engine Deck: Air Bladder Storage Rack + Bellows Rig Machine
    ========================================================================== */
 
-.bellows-rig {
+.engine-deck-right {
   position: absolute;
   right: clamp(16px, 2.2vw, 28px);
   bottom: clamp(12px, 2vh, 20px);
   z-index: 15;
   width: clamp(194px, 16.2vw, 236px);
-  padding: clamp(8px, 1.2vh, 12px) clamp(10px, 1.1vw, 14px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+/* Air Bladder Storage Rack */
+.air-bladders {
+  width: 100%;
+  padding: clamp(7px, 1vh, 10px) clamp(9px, 1vw, 12px);
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.bladders-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bladders-total-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.bladders-total-num {
+  font-family: var(--font-display);
+  font-size: clamp(0.78rem, 0.96vw, 0.9rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-light);
+}
+
+.bladders-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.bladder-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 7px;
+  border-radius: 7px;
+  background: rgba(4, 14, 27, 0.72);
+  border: 1px solid rgba(212, 169, 98, 0.24);
+  transition:
+    border-color var(--transition-ui),
+    box-shadow var(--transition-ui);
+}
+
+.bladder-unit.is-empty {
+  border-color: rgba(255, 134, 92, 0.45);
+}
+
+.bladder-unit.is-full {
+  border-color: rgba(143, 242, 244, 0.75);
+  box-shadow: inset 0 0 12px rgba(86, 194, 196, 0.22);
+}
+
+.bladder-unit.is-filling {
+  border-color: rgba(126, 227, 234, 0.9);
+  box-shadow: 0 0 14px rgba(86, 194, 196, 0.34);
+}
+
+.bladder-unit-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.bladder-name {
+  font-family: var(--font-display);
+  font-size: clamp(0.62rem, 0.76vw, 0.72rem);
+  font-weight: 700;
+  color: var(--text-parchment);
+  letter-spacing: 0.04em;
+}
+
+.bladder-badge {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bladder-badge.is-empty {
+  background: rgba(227, 90, 60, 0.24);
+  border: 1px solid rgba(255, 128, 92, 0.65);
+  color: #ff9f84;
+}
+
+.bladder-badge.is-storing {
+  background: rgba(46, 155, 184, 0.22);
+  border: 1px solid rgba(86, 194, 196, 0.55);
+  color: #84e6ec;
+}
+
+.bladder-badge.is-full {
+  background: rgba(212, 169, 98, 0.26);
+  border: 1px solid rgba(240, 207, 139, 0.78);
+  color: #fff2cc;
+}
+
+/* Cylindrical Mechanical Air Bladder Vessel */
+.bladder-vessel {
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bladder-cap {
+  width: 34px;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #75501e 0%, #f0cf8b 50%, #75501e 100%);
+  border: 1px solid #3c270b;
+}
+
+.bladder-chamber {
+  position: relative;
+  width: 40px;
+  height: clamp(46px, 6.4vh, 62px);
+  border-radius: 10px;
+  background: radial-gradient(circle at 35% 35%, #122c46 0%, #051222 100%);
+  border: 2px solid rgba(212, 169, 98, 0.6);
+  box-shadow:
+    inset 0 0 10px rgba(0, 0, 0, 0.75),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bladder-fill {
+  position: relative;
+  width: 100%;
+  height: 0%;
+  background: linear-gradient(180deg, #8ff2f4 0%, #2e9bb8 45%, #124d6e 100%);
+  box-shadow: 0 -2px 10px rgba(126, 227, 234, 0.55);
+  transition: height 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.bladder-unit.is-full .bladder-fill {
+  background: linear-gradient(180deg, #c2fcfd 0%, #56c2c4 45%, #1b6b88 100%);
+}
+
+.bladder-bubbles {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background-image:
+    radial-gradient(circle at 30% 75%, rgba(255, 255, 255, 0.65) 1.5px, transparent 2px),
+    radial-gradient(circle at 65% 55%, rgba(255, 255, 255, 0.55) 2px, transparent 2.5px),
+    radial-gradient(circle at 48% 30%, rgba(255, 255, 255, 0.6) 1.5px, transparent 2px);
+  background-size: 100% 24px;
+}
+
+.bladder-unit.is-filling .bladder-bubbles {
+  opacity: 1;
+  animation: bladder-bubbles-rise 600ms linear infinite;
+}
+
+/* Leather/Brass Reinforcement Ribs over Sight Glass */
+.bladder-ribs {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent calc(33.3% - 1.5px),
+    rgba(212, 169, 98, 0.38) calc(33.3% - 1.5px),
+    rgba(212, 169, 98, 0.38) calc(33.3% + 0.5px)
+  );
+  pointer-events: none;
+}
+
+.bladder-pct {
+  font-size: clamp(0.72rem, 0.88vw, 0.82rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-light);
+}
+
+.bladder-fill-btn {
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(86, 194, 196, 0.55);
+  background: linear-gradient(180deg, rgba(24, 78, 108, 0.92) 0%, rgba(11, 41, 64, 0.95) 100%);
+  color: #e6f9fa;
+  font-family: var(--font-display);
+  font-size: clamp(0.62rem, 0.74vw, 0.7rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    transform var(--transition-ui),
+    border-color var(--transition-ui),
+    background var(--transition-ui);
+}
+
+.bladder-fill-btn:hover {
+  transform: translateY(-1px);
+  border-color: #8ff2f4;
+  background: linear-gradient(180deg, rgba(35, 108, 138, 0.96) 0%, rgba(16, 56, 84, 0.96) 100%);
+}
+
+.bladder-fill-btn:active {
+  transform: translateY(1px);
+}
+
+.bladder-fill-btn:focus-visible {
+  outline: 2px solid var(--brass-light);
+  outline-offset: 2px;
+}
+
+/* Brass Manifold Pipe Coupling Bellows Rig to Bladders */
+.bladder-manifold {
+  position: relative;
+  height: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+}
+
+.manifold-pipe {
+  width: 10px;
+  height: 100%;
+  background: linear-gradient(90deg, #6c491a 0%, #f0cf8b 50%, #6c491a 100%);
+  border-left: 1px solid #2c1d0a;
+  border-right: 1px solid #2c1d0a;
+}
+
+.manifold-surge {
+  position: absolute;
+  width: 6px;
+  height: 10px;
+  border-radius: 3px;
+  background: #8ff2f4;
+  opacity: 0;
+  box-shadow: 0 0 10px #8ff2f4;
+}
+
+.bladder-manifold.is-surging .manifold-surge {
+  animation: manifold-surge-up 520ms ease-out forwards;
+}
+
+.bellows-rig {
+  position: relative;
+  width: 100%;
+  padding: clamp(7px, 1vh, 10px) clamp(10px, 1.1vw, 13px);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   transition:
     border-color var(--transition-ui),
     box-shadow var(--transition-ui);
@@ -1971,9 +2235,22 @@ body {
   }
 
   .bellows-rig {
+    width: 100%;
+    padding: 6px 9px;
+    gap: 4px;
+  }
+
+  .engine-deck-right {
     width: 186px;
-    padding: 7px 10px;
+  }
+
+  .air-bladders {
+    padding: 6px 8px;
     gap: 5px;
+  }
+
+  .bladder-chamber {
+    height: 42px;
   }
 }
 
@@ -1995,6 +2272,29 @@ body {
 /* ==========================================================================
    Animations & Accessibility
    ========================================================================== */
+
+@keyframes bladder-bubbles-rise {
+  from {
+    background-position: 0 24px;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes manifold-surge-up {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
 
 @keyframes bellows-compress {
   0% {
@@ -2163,7 +2463,9 @@ body {
   .bellows-rig.is-pumping .bellows-flywheel,
   .bellows-rig.is-pumping .bellows-rod,
   .bellows-rig.is-pumping .bellows-valve-needle,
-  .bellows-rig.is-pumping .bellows-air-burst {
+  .bellows-rig.is-pumping .bellows-air-burst,
+  .bladder-unit.is-filling .bladder-bubbles,
+  .bladder-manifold.is-surging .manifold-surge {
     animation: none;
   }
 
