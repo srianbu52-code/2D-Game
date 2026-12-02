@@ -109,6 +109,17 @@
             </button>
 
             <button
+              id="btn-level-select"
+              class="menu-btn"
+              type="button"
+              data-action="levels"
+            >
+              <span class="btn-ornament" aria-hidden="true">⚑</span>
+              <span class="btn-label">Select Level</span>
+              <span class="btn-arrow" aria-hidden="true">›</span>
+            </button>
+
+            <button
               id="btn-instructions"
               class="menu-btn"
               type="button"
@@ -229,6 +240,9 @@
                 <span class="hud-bar-beacon" aria-hidden="true"></span>
               </div>
             </div>
+            <div id="hud-level-objectives" class="hud-level-objectives" aria-live="polite">
+              Goal: Stabilize Forge &amp; Sail to Harbor
+            </div>
           </div>
 
           <!-- Right Group: Available Energy & Quick Controls -->
@@ -262,6 +276,15 @@
             </div>
 
             <div class="hud-utility-btns">
+              <button
+                id="hud-levels-btn"
+                class="hud-action-btn"
+                type="button"
+                aria-label="Open Level Selection"
+                title="Level Selection"
+              >
+                <span>Levels</span>
+              </button>
               <button
                 id="hud-sound-btn"
                 class="hud-action-btn"
@@ -986,6 +1009,125 @@
         </section>
         </div>
       </aside>
+
+      <!-- Level Selection Screen Modal -->
+      <div
+        id="modal-level-select"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="level-select-title"
+      >
+        <div class="nautical-panel nautical-panel--wide">
+          <button
+            class="panel-close"
+            type="button"
+            data-close-modal
+            aria-label="Close Level Selection"
+          >
+            ✕
+          </button>
+          <p class="panel-eyebrow">Voyage Campaign · Session Progress Saved</p>
+          <div class="level-select-header">
+            <h2 id="level-select-title" class="panel-title">Select Voyage Stage</h2>
+            <span id="level-session-summary" class="level-session-chip">1 / 3 Unlocked</span>
+          </div>
+
+          <div id="level-cards-grid" class="level-cards-grid">
+            <!-- Populated & synced dynamically by LevelProgressionSystem -->
+          </div>
+
+          <div class="panel-actions">
+            <button class="panel-btn" type="button" data-close-modal>Back</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pre-Level Instructions Briefing Modal -->
+      <div
+        id="modal-level-briefing"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="briefing-title"
+      >
+        <div class="nautical-panel">
+          <button
+            class="panel-close"
+            type="button"
+            data-close-modal
+            aria-label="Close Level Briefing"
+          >
+            ✕
+          </button>
+          <p id="briefing-eyebrow" class="panel-eyebrow">Stage 01 · Cadet</p>
+          <h2 id="briefing-title" class="panel-title">Basic Bellows Training</h2>
+          <p id="briefing-subtitle" class="panel-body">
+            Prepare your sails and learn the instruments before departing harbor.
+          </p>
+
+          <ul id="briefing-instructions-list" class="instruction-list"></ul>
+
+          <div class="panel-actions panel-actions--split">
+            <button id="btn-briefing-levels" class="panel-btn panel-btn--secondary" type="button">
+              All Levels
+            </button>
+            <button id="btn-start-level" class="panel-btn" type="button">
+              Set Sail
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Completion Modal -->
+      <div
+        id="modal-level-complete"
+        class="modal-overlay is-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="complete-title"
+      >
+        <div class="nautical-panel">
+          <p id="complete-eyebrow" class="panel-eyebrow">Harbor Reached · Stage Cleared</p>
+          <h2 id="complete-title" class="panel-title">Level Complete!</h2>
+          <p id="complete-unlock-banner" class="complete-unlock-banner">
+            Level 2: Multiple Hearth Challenge Unlocked!
+          </p>
+
+          <div id="complete-stats-grid" class="complete-stats-grid">
+            <div class="complete-stat-box">
+              <span class="credit-role">Checkpoints</span>
+              <strong id="complete-stat-checkpoints" class="credit-name">3 / 3</strong>
+            </div>
+            <div class="complete-stat-box">
+              <span class="credit-role">Hearths</span>
+              <strong id="complete-stat-hearths" class="credit-name">Stabilized</strong>
+            </div>
+            <div class="complete-stat-box">
+              <span class="credit-role">Air Consumed</span>
+              <strong id="complete-stat-air" class="credit-name">0u</strong>
+            </div>
+            <div class="complete-stat-box">
+              <span class="credit-role">Energy Used</span>
+              <strong id="complete-stat-energy" class="credit-name">0</strong>
+            </div>
+          </div>
+
+          <div class="panel-actions panel-actions--split">
+            <div class="panel-actions-group">
+              <button id="btn-complete-levels" class="panel-btn panel-btn--secondary" type="button">
+                Level Select
+              </button>
+              <button id="btn-replay-level" class="panel-btn panel-btn--secondary" type="button">
+                Replay
+              </button>
+            </div>
+            <button id="btn-next-level" class="panel-btn" type="button">
+              Next Level ›
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- Pre-Gameplay Launch Staging Overlay (Kept for optional fallback / compatibility) -->
       <div

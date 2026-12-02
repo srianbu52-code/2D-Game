@@ -252,6 +252,7 @@
         northern: { blocked: false },
       };
       this.declinationStorms = [];
+      this.showSecondaryRoute = true;
       this.checkpoints = [];
       this.wake = [];
 
@@ -482,7 +483,9 @@
       this.drawOceanCurrents(t);
       this.drawIslands(t);
       this.drawNavigableChannel();
-      this.drawNavigationRoute(this.secondaryRoute, t, true, "northern");
+      if (this.showSecondaryRoute || this.showCornerRose) {
+        this.drawNavigationRoute(this.secondaryRoute, t, true, "northern");
+      }
       this.drawNavigationRoute(this.primaryRoute, t, false, "southern");
       this.drawBearingSightline(t);
       this.drawOriginPortMarker();
@@ -539,7 +542,9 @@
       };
 
       const altId = this.activeRouteId === "southern" ? "northern" : "southern";
-      drawLane(this.routes[altId].sampled.samples, false, this.routeStates[altId]?.blocked);
+      if (this.showSecondaryRoute) {
+        drawLane(this.routes[altId].sampled.samples, false, this.routeStates[altId]?.blocked);
+      }
       drawLane(
         this.routes[this.activeRouteId].sampled.samples,
         true,
@@ -1553,6 +1558,30 @@
     stormStatus: "Clear",
     stormIntensity: null,
     storms: [],
+    resources: {
+      lowThresholds: {
+        compressedAir: 25,
+        storedAir: 40,
+        energy: 25,
+      },
+      costs: {
+        bellowsPumpEnergy: 6,
+        bladderTransferEnergy: 2,
+        hearthStokeEnergy: 2,
+        hearthStokeAir: 12,
+      },
+      consumed: {
+        compressedAir: 0,
+        storedAir: 0,
+        energy: 0,
+      },
+      hearthUsage: {
+        aft: { stokes: 0, airUsed: 0, energyUsed: 0 },
+        core: { stokes: 0, airUsed: 0, energyUsed: 0 },
+        bow: { stokes: 0, airUsed: 0, energyUsed: 0 },
+      },
+      dynamoRechargeRate: 1.6,
+    },
   });
 
   /**
@@ -1576,6 +1605,8 @@
         progressValue: document.getElementById("hud-progress-value"),
         progressTrack: document.getElementById("hud-progress-track"),
         progressFill: document.getElementById("hud-progress-fill"),
+        energyCard: document.getElementById("hud-energy-card"),
+        energyStateTag: document.getElementById("hud-energy-state-tag"),
         energyValue: document.getElementById("hud-energy-value"),
         energyTrack: document.getElementById("hud-energy-track"),
         energyFill: document.getElementById("hud-energy-fill"),
@@ -1732,7 +1763,7 @@
     }
 
     setEnergy(current, max = this.state.energyMax) {
-      const { safeVal, safeMax } = this.updateBarGauge(
+      const { safeVal, safeMax, pct } = this.updateBarGauge(
         this.elements.energyTrack,
         this.elements.energyFill,
         current,
@@ -1740,8 +1771,21 @@
       );
       this.state.energy = safeVal;
       this.state.energyMax = safeMax;
+      const rounded = Math.round(safeVal);
+      const isEmpty = rounded <= 0;
+      const isLow = rounded <= (this.state.resources?.lowThresholds?.energy ?? 25);
+
       if (this.elements.energyValue) {
-        this.elements.energyValue.textContent = `${Math.round(safeVal)} / ${Math.round(safeMax)}`;
+        this.elements.energyValue.textContent = `${rounded} / ${Math.round(safeMax)}`;
+      }
+      if (this.elements.energyCard) {
+        this.elements.energyCard.classList.toggle("is-low-energy", isLow);
+      }
+      if (this.elements.energyStateTag) {
+        const tag = this.elements.energyStateTag;
+        tag.classList.toggle("is-hidden", !isLow);
+        if (isEmpty) tag.textContent = "EMPTY";
+        else if (isLow) tag.textContent = "LOW";
       }
       return safeVal;
     }
@@ -2131,7 +2175,16 @@
       this.selectedRouteId = "southern";
       this.stormObstacles = [];
       this.stormToastCooldown = 0;
+      this.southernFilterNames = null;
 
+      this.reset();
+    }
+
+    configureForLevel(levelConfig = {}) {
+      this.maxSpeed = Number(levelConfig.shipMaxSpeed) || 152;
+      this.southernFilterNames = Array.isArray(levelConfig.southernWaypoints)
+        ? levelConfig.southernWaypoints
+        : null;
       this.reset();
     }
 
@@ -2143,17 +2196,20 @@
       this.vel = { x: 0, y: 0 };
       this.heading = Math.atan2(dest.x - start.x, -(dest.y - start.y));
 
-      const buildCheckpoints = (pts) =>
-        pts.slice(1).map((pt, idx) => ({
-          x: pt.x,
-          y: pt.y,
-          name: pt.name || `Waypoint ${idx + 1}`,
-          reached: false,
-          ripple: 0,
-        }));
+      const buildCheckpoints = (pts, filterNames = null) =>
+        pts
+          .slice(1)
+          .filter((pt) => !filterNames || filterNames.includes(pt.name))
+          .map((pt, idx) => ({
+            x: pt.x,
+            y: pt.y,
+            name: pt.name || `Waypoint ${idx + 1}`,
+            reached: false,
+            ripple: 0,
+          }));
 
       this.routeCheckpoints = {
-        southern: buildCheckpoints(this.mapRenderer.primaryRoute),
+        southern: buildCheckpoints(this.mapRenderer.primaryRoute, this.southernFilterNames),
         northern: buildCheckpoints(this.mapRenderer.secondaryRoute),
       };
       this.selectedRouteId = "southern";
@@ -2161,6 +2217,13 @@
 
       this.mapRenderer.setCheckpoints(this.checkpoints);
       this.syncVisuals(0);
+    }
+
+    isDestinationReached() {
+      return (
+        this.checkpoints.length > 0 &&
+        Boolean(this.checkpoints[this.checkpoints.length - 1].reached)
+      );
     }
 
     setSelectedRoute(routeId) {
@@ -2404,6 +2467,9 @@
           const isFinal = idx === total - 1;
           this.sound.playCheckpoint(isFinal);
           this.showCheckpointBanner(cp.name, idx + 1, total, isFinal);
+          if (typeof this.onCheckpointReached === "function") {
+            this.onCheckpointReached({ checkpoint: cp, index: idx, total, isFinal });
+          }
         }
       });
     }
@@ -2468,14 +2534,29 @@
       this.activeTimer = 0;
       this.strokeDuration = 0.78;
       this.pumpListeners = new Set();
+      this.resourceManager = null;
 
       this.syncUI();
+    }
+
+    setResourceManager(resourceManager) {
+      this.resourceManager = resourceManager;
     }
 
     /**
      * Trigger one mechanical bellows pump stroke.
      */
     operate() {
+      const energyCost = this.gameState.resources?.costs?.bellowsPumpEnergy ?? 6;
+      if (this.resourceManager && !this.resourceManager.consumeEnergy(energyCost, "Bellows Rig")) {
+        return {
+          operated: false,
+          reason: "insufficient_energy",
+          pumpCount: this.gameState.bellowsPumpCount,
+          energy: this.gameState.energy,
+        };
+      }
+
       this.gameState.bellowsPumpCount += 1;
       this.gameState.bellowsActive = true;
       this.activeTimer = this.strokeDuration;
@@ -2485,9 +2566,11 @@
       this.sound.playBellowsPump();
 
       const payload = {
+        operated: true,
         pumpCount: this.gameState.bellowsPumpCount,
         active: this.gameState.bellowsActive,
         pressureImpulse: 15,
+        energyCost,
         timestamp: Date.now(),
       };
 
@@ -2593,6 +2676,7 @@
 
       this.manualConsuming = false;
       this.toastTimer = 0;
+      this.resourceManager = null;
 
       this.elements = {
         toast: document.getElementById("hud-pressure-toast"),
@@ -2603,7 +2687,11 @@
         this.handlePump(payload?.pressureImpulse ?? this.defaultPumpGain);
       });
 
-      this.setPressure(this.gameState.airPressure);
+      this.setPressure(this.gameState.airPressure, false);
+    }
+
+    setResourceManager(resourceManager) {
+      this.resourceManager = resourceManager;
     }
 
     clamp(value) {
@@ -2622,10 +2710,17 @@
       return next;
     }
 
-    setPressure(value) {
+    setPressure(value, trackConsumption = true) {
+      const prev = Number(this.gameState.airPressure) || 0;
       const clamped = this.clamp(value);
       this.gameState.airPressureMax = this.maxPressure;
       this.hud.setAirPressure(clamped, this.maxPressure);
+
+      if (trackConsumption && clamped < prev && this.resourceManager) {
+        this.resourceManager.recordCompressedAirConsumed(prev - clamped);
+      } else if (this.resourceManager) {
+        this.resourceManager.syncUI();
+      }
 
       window.dispatchEvent(
         new CustomEvent("compassBellows:airPressure", {
@@ -2637,7 +2732,7 @@
 
     useAir(amount) {
       const drain = Math.max(0, Number(amount) || 0);
-      return this.setPressure(this.gameState.airPressure - drain);
+      return this.setPressure(this.gameState.airPressure - drain, true);
     }
 
     setConsuming(isConsuming) {
@@ -2711,6 +2806,7 @@
       this.defaultTransferAmount = 15;
       this.fillTimers = new Map();
       this.manifoldTimer = 0;
+      this.resourceManager = null;
 
       this.elements = {
         manifold: document.getElementById("bladder-manifold"),
@@ -2729,6 +2825,10 @@
       }
 
       this.syncUI();
+    }
+
+    setResourceManager(resourceManager) {
+      this.resourceManager = resourceManager;
     }
 
     findBladder(bladderId) {
@@ -2768,13 +2868,24 @@
         return { transferred: 0, reason: "none", bladderId };
       }
 
-      // 1:1 Conserved transfer through centralized gameState
-      this.airPressure.setPressure(this.gameState.airPressure - actualTransfer);
+      const transferEnergyCost = this.gameState.resources?.costs?.bladderTransferEnergy ?? 2;
+      if (
+        this.resourceManager &&
+        !this.resourceManager.consumeEnergy(transferEnergyCost, "Bladder Valve")
+      ) {
+        return { transferred: 0, reason: "insufficient_energy", bladderId };
+      }
+
+      // 1:1 Conserved transfer through centralized gameState (does not double-count as consumed)
+      this.airPressure.setPressure(this.gameState.airPressure - actualTransfer, false);
       bladder.stored = Math.min(bladder.max, bladder.stored + actualTransfer);
 
       this.triggerFillAnimation(bladder.id);
       this.sound.playAirTransfer();
       this.syncUI();
+      if (this.resourceManager) {
+        this.resourceManager.syncUI();
+      }
 
       if (bladder.stored >= bladder.max) {
         this.airPressure.showMessage(`${bladder.label} Full (100%)`);
@@ -2953,6 +3064,9 @@
       this.heatPerFullStoke = 120;
       this.coolRatePerSec = 5.5;
       this.stokeTimers = new Map();
+      this.resourceManager = null;
+      this.activeHearthIds = ["aft", "core", "bow"];
+      this.ambientEnabled = true;
 
       this.elements = {
         furnace: document.getElementById("forge-furnace"),
@@ -2980,6 +3094,43 @@
       this.syncAll();
     }
 
+    setResourceManager(resourceManager) {
+      this.resourceManager = resourceManager;
+    }
+
+    setActiveHearthIds(ids) {
+      this.activeHearthIds = Array.isArray(ids) && ids.length > 0 ? [...ids] : ["aft", "core", "bow"];
+      if (this.elements.furnace) {
+        this.elements.furnace.classList.toggle("is-single-hearth", this.activeHearthIds.length === 1);
+      }
+      this.syncAll();
+    }
+
+    configureForLevel(levelConfig = {}) {
+      this.stokeTimers.clear();
+      this.ambientEnabled = levelConfig.ambientCycleEnabled !== false;
+      this.coolRatePerSec = Number(levelConfig.forgeCoolRate) || 5.5;
+      this.airCostPerStoke =
+        this.gameState.resources?.costs?.hearthStokeAir ?? Number(levelConfig.hearthStokeAir || 12);
+
+      const defaults = { aft: 680, core: 540, bow: 660 };
+      const initialTemps = levelConfig.initialHearthTemps || defaults;
+      for (const hearth of this.gameState.hearths) {
+        hearth.temp = initialTemps[hearth.id] ?? defaults[hearth.id] ?? 650;
+      }
+
+      this.gameState.heatingObjective = {
+        holdSeconds: 0,
+        requiredSeconds: Number(levelConfig.objectiveHoldSeconds) || 1.5,
+        completed: false,
+      };
+      this.setActiveHearthIds(levelConfig.activeHearthIds || ["aft", "core", "bow"]);
+    }
+
+    getActiveHearths() {
+      return this.gameState.hearths.filter((h) => this.activeHearthIds.includes(h.id));
+    }
+
     findHearth(hearthId) {
       return this.gameState.hearths.find((h) => h.id === hearthId) || null;
     }
@@ -3002,17 +3153,34 @@
     stoke(hearthId = "core") {
       const hearth = this.findHearth(hearthId);
       if (!hearth) {
-        return { heated: false, airUsed: 0, hearthId };
+        return { heated: false, airUsed: 0, energyUsed: 0, hearthId };
       }
 
-      const airUsed = this.airBladders.consumeAnyStoredAir(this.airCostPerStoke);
+      const storedTotal = this.gameState.airBladders.reduce((sum, b) => sum + b.stored, 0);
+      if (storedTotal <= 0) {
+        this.sound.playWarning();
+        this.airPressure.showMessage("No Stored Air in Bladders — Fill Bladders First!");
+        return { heated: false, reason: "no_stored_air", airUsed: 0, energyUsed: 0, hearthId, temp: hearth.temp };
+      }
+
+      const energyCost = this.gameState.resources?.costs?.hearthStokeEnergy ?? 2;
+      if (this.resourceManager && !this.resourceManager.consumeEnergy(energyCost, hearth.label)) {
+        return { heated: false, reason: "insufficient_energy", airUsed: 0, energyUsed: 0, hearthId, temp: hearth.temp };
+      }
+
+      const stokeAirCost = this.gameState.resources?.costs?.hearthStokeAir ?? this.airCostPerStoke;
+      const airUsed = this.airBladders.consumeAnyStoredAir(stokeAirCost);
       if (airUsed <= 0) {
         this.sound.playWarning();
         this.airPressure.showMessage("No Stored Air in Bladders — Fill Bladders First!");
-        return { heated: false, airUsed: 0, hearthId, temp: hearth.temp };
+        return { heated: false, reason: "no_stored_air", airUsed: 0, energyUsed: 0, hearthId, temp: hearth.temp };
       }
 
-      const heatGain = (airUsed / this.airCostPerStoke) * this.heatPerFullStoke;
+      if (this.resourceManager) {
+        this.resourceManager.recordStoredAirConsumed(airUsed, hearth.id, energyCost);
+      }
+
+      const heatGain = (airUsed / stokeAirCost) * this.heatPerFullStoke;
       const nextTemp = this.setHearthTemperature(hearth.id, hearth.temp + heatGain);
 
       this.stokeTimers.set(hearth.id, 0.56);
@@ -3028,7 +3196,7 @@
         this.airPressure.showMessage(`${hearth.label} at Maximum Limit (${hearth.max}°C)!`);
       }
 
-      return { heated: true, airUsed, hearthId, temp: nextTemp };
+      return { heated: true, airUsed, energyUsed: energyCost, hearthId, temp: nextTemp };
     }
 
     setHearthTemperature(hearthId, value) {
@@ -3080,8 +3248,9 @@
       }
 
       let tempChanged = false;
-      const driftRate = Number(this.gameState.ambientDriftRate) || 0;
-      for (const hearth of this.gameState.hearths) {
+      const driftRate = this.ambientEnabled ? (Number(this.gameState.ambientDriftRate) || 0) : 0;
+      const activeHearths = this.getActiveHearths();
+      for (const hearth of activeHearths) {
         const isStoking = (this.stokeTimers.get(hearth.id) || 0) > 0;
         if (!isStoking && driftRate !== 0) {
           const prevBand = this.getHearthBand(hearth);
@@ -3105,7 +3274,7 @@
       }
 
       const obj = this.gameState.heatingObjective;
-      const allStable = this.gameState.hearths.every((h) => this.getHearthBand(h) === "stable");
+      const allStable = activeHearths.every((h) => this.getHearthBand(h) === "stable");
 
       if (!obj.completed) {
         if (allStable) {
@@ -3113,7 +3282,14 @@
           if (obj.holdSeconds >= obj.requiredSeconds) {
             obj.completed = true;
             this.sound.playCheckpoint(true);
-            this.airPressure.showMessage("Heating Objective Complete — All 3 Hearths Stabilized!");
+            this.airPressure.showMessage(
+              activeHearths.length === 1
+                ? "Core Forge Stabilized!"
+                : "Heating Objective Complete — All 3 Hearths Stabilized!"
+            );
+            if (this.resourceManager) {
+              this.resourceManager.grantEnergy(18, "Forge Dynamo Bonus");
+            }
           }
         } else if (obj.holdSeconds > 0) {
           obj.holdSeconds = Math.max(0, obj.holdSeconds - dt * 1.5);
@@ -3127,6 +3303,7 @@
 
     syncAll() {
       const hearths = this.gameState.hearths;
+      const activeHearths = this.getActiveHearths();
       let stableCount = 0;
       let hasHigh = false;
       let hasLow = false;
@@ -3134,19 +3311,21 @@
       let targetSum = 0;
 
       for (const hearth of hearths) {
+        const isActiveHearth = this.activeHearthIds.includes(hearth.id);
         const band = this.getHearthBand(hearth);
         const span = hearth.max - hearth.min;
         const pct = ((hearth.temp - hearth.min) / span) * 100;
         const targetPct = ((hearth.target - hearth.min) / span) * 100;
         const heatRatio = (hearth.temp - hearth.min) / span;
-        const needsAttn = band !== "stable";
+        const needsAttn = isActiveHearth && band !== "stable";
 
-        if (band === "stable") stableCount += 1;
-        if (band === "high") hasHigh = true;
-        if (band === "low") hasLow = true;
-
-        tempSum += hearth.temp;
-        targetSum += hearth.target;
+        if (isActiveHearth) {
+          if (band === "stable") stableCount += 1;
+          if (band === "high") hasHigh = true;
+          if (band === "low") hasLow = true;
+          tempSum += hearth.temp;
+          targetSum += hearth.target;
+        }
 
         const ui = this.elements.hearths.get(hearth.id);
         if (!ui) continue;
@@ -3184,8 +3363,9 @@
         }
       }
 
-      const avgTemp = tempSum / hearths.length;
-      const avgTarget = targetSum / hearths.length;
+      const activeCount = Math.max(1, activeHearths.length);
+      const avgTemp = tempSum / activeCount;
+      const avgTarget = targetSum / activeCount;
       const overallBand = hasHigh ? "high" : hasLow ? "low" : "stable";
 
       this.hud.setForgeTemperature(avgTemp, 100, 1200, avgTarget, overallBand);
@@ -3204,14 +3384,19 @@
         this.elements.summaryBadge.classList.toggle("is-high", overallBand === "high");
       }
       if (this.elements.summaryText) {
-        this.elements.summaryText.textContent = `${stableCount}/${hearths.length} Stable`;
+        this.elements.summaryText.textContent = `${stableCount}/${activeCount} Stable`;
       }
       if (this.elements.objectiveText) {
-        this.elements.objectiveText.textContent = obj.completed
-          ? "Heating Objective Complete!"
-          : stableCount === hearths.length
-            ? "Stabilizing All 3 Hearths..."
-            : "Maintain All 3 Hearths in Range";
+        if (obj.completed) {
+          this.elements.objectiveText.textContent =
+            activeCount === 1 ? "Core Forge Stabilized!" : "Heating Objective Complete!";
+        } else if (stableCount === activeCount) {
+          this.elements.objectiveText.textContent =
+            activeCount === 1 ? "Stabilizing Core Forge..." : "Stabilizing All 3 Hearths...";
+        } else {
+          this.elements.objectiveText.textContent =
+            activeCount === 1 ? "Heat Core Forge to 700–900°C" : "Maintain All 3 Hearths in Range";
+        }
       }
       if (this.elements.objectivePct) {
         this.elements.objectivePct.textContent = obj.completed ? "DONE" : `${objPct}%`;
@@ -3256,8 +3441,20 @@
       this.ambientDropRate = 1.2; // °C/s during Contraction
       this.hearthWarmDrift = 3.5; // °C/s onto all 3 hearths during Expansion
       this.hearthCoolDrift = -7.0; // °C/s onto all 3 hearths during Contraction
+      this.enabled = true;
 
       this.applyPhasePhysics(this.gameState.phase);
+      this.syncUI();
+    }
+
+    configureForLevel(levelConfig = {}) {
+      this.enabled = levelConfig.ambientCycleEnabled !== false;
+      this.gameState.phaseDuration = Number(levelConfig.phaseDuration) || 25;
+      this.gameState.phaseRemaining = this.gameState.phaseDuration;
+      this.gameState.ambientTemp = 22;
+      this.hearthWarmDrift = Number(levelConfig.hearthWarmDrift) || 3.5;
+      this.hearthCoolDrift = Number(levelConfig.hearthCoolDrift) || -7.0;
+      this.applyPhasePhysics("Expansion");
       this.syncUI();
     }
 
@@ -3297,7 +3494,7 @@
     }
 
     step(dt, isHudActive = false) {
-      if (!isHudActive) {
+      if (!isHudActive || !this.enabled) {
         return;
       }
 
@@ -3410,8 +3607,17 @@
       this.calmTimer = this.calmDuration;
       this.catalogIndex = 0;
       this.activeStorm = null;
+      this.enabled = true;
 
       this.syncAll();
+    }
+
+    configureForLevel(levelConfig = {}) {
+      this.enabled = Boolean(levelConfig.stormsEnabled);
+      this.catalogIndex = 0;
+      this.gameState.selectedRoute = "southern";
+      this.mapRenderer.showSecondaryRoute = this.enabled;
+      this.clearStorms();
     }
 
     /**
@@ -3507,7 +3713,7 @@
     }
 
     step(dt, isHudActive = false) {
-      if (!isHudActive) {
+      if (!isHudActive || !this.enabled) {
         return;
       }
 
@@ -3692,6 +3898,798 @@
   }
 
   /**
+   * Centralized Resource Management System.
+   * Tracks compressed air, stored bladder air, and machine energy directly from gameState,
+   * validates availability before consumption, emits low-resource warnings, displays live
+   * per-hearth resource usage across all 3 hearths, and rewards objective completion.
+   */
+  class ResourceManagementSystem {
+    constructor(gameState, hud, airPressure, sound) {
+      this.gameState = gameState;
+      this.hud = hud;
+      this.airPressure = airPressure;
+      this.sound = sound;
+
+      this.flashTimers = new Map();
+      this.lastLowWarnTime = 0;
+
+      this.elements = {
+        panel: document.getElementById("hud-resource-panel"),
+        statusBadge: document.getElementById("res-status-badge"),
+        warningBanner: document.getElementById("res-warning-banner"),
+        warningText: document.getElementById("res-warning-text"),
+        energyCard: document.getElementById("hud-energy-card"),
+        rows: {
+          compressedAir: document.getElementById("res-row-compressed"),
+          storedAir: document.getElementById("res-row-stored"),
+          energy: document.getElementById("res-row-energy"),
+        },
+        avail: {
+          compressedAir: document.getElementById("res-avail-compressed"),
+          storedAir: document.getElementById("res-avail-stored"),
+          energy: document.getElementById("res-avail-energy"),
+        },
+        used: {
+          compressedAir: document.getElementById("res-used-compressed"),
+          storedAir: document.getElementById("res-used-stored"),
+          energy: document.getElementById("res-used-energy"),
+        },
+        bars: {
+          compressedAir: document.getElementById("res-bar-compressed"),
+          storedAir: document.getElementById("res-bar-stored"),
+          energy: document.getElementById("res-bar-energy"),
+        },
+        hearths: {
+          aft: document.getElementById("res-hearth-aft"),
+          core: document.getElementById("res-hearth-core"),
+          bow: document.getElementById("res-hearth-bow"),
+        },
+      };
+
+      this.syncUI();
+    }
+
+    getStoredTotals() {
+      const bladders = this.gameState.airBladders || [];
+      return {
+        stored: bladders.reduce((sum, b) => sum + b.stored, 0),
+        max: bladders.reduce((sum, b) => sum + b.max, 0) || 200,
+      };
+    }
+
+    consumeEnergy(amount, sourceLabel = "Machine") {
+      const cost = Math.max(0, Number(amount) || 0);
+      if (this.gameState.energy + 0.0001 < cost) {
+        this.sound.playWarning();
+        this.airPressure.showMessage(
+          `Insufficient Energy for ${sourceLabel} (${Math.round(this.gameState.energy)}/${cost} needed)`
+        );
+        this.syncUI();
+        return false;
+      }
+
+      const nextEnergy = Math.max(0, this.gameState.energy - cost);
+      this.hud.setEnergy(nextEnergy, this.gameState.energyMax);
+      this.gameState.resources.consumed.energy += cost;
+
+      this.triggerConsumeFlash("energy");
+      if (this.elements.energyCard) {
+        this.elements.energyCard.classList.remove("is-consuming");
+        void this.elements.energyCard.offsetWidth;
+        this.elements.energyCard.classList.add("is-consuming");
+        this.flashTimers.set("energyCard", 0.35);
+      }
+
+      const lowThreshold = this.gameState.resources.lowThresholds.energy;
+      if (nextEnergy <= lowThreshold && Date.now() - this.lastLowWarnTime > 2200) {
+        this.lastLowWarnTime = Date.now();
+        this.airPressure.showMessage(
+          nextEnergy <= 0
+            ? "Machine Energy Depleted (0) — Stabilize Hearths or Checkpoints to Recharge!"
+            : `Low Machine Energy (${Math.round(nextEnergy)}/${this.gameState.energyMax})`
+        );
+      }
+
+      this.syncUI();
+      return true;
+    }
+
+    grantEnergy(amount, reason = "") {
+      const gain = Math.max(0, Number(amount) || 0);
+      if (gain <= 0) return this.gameState.energy;
+      const next = Math.min(this.gameState.energyMax, this.gameState.energy + gain);
+      this.hud.setEnergy(next, this.gameState.energyMax);
+      if (reason) {
+        this.airPressure.showMessage(`${reason}: +${Math.round(gain)} Energy`);
+      }
+      this.syncUI();
+      return next;
+    }
+
+    recordCompressedAirConsumed(amount) {
+      const used = Math.max(0, Number(amount) || 0);
+      if (used <= 0) return;
+      this.gameState.resources.consumed.compressedAir += used;
+      this.triggerConsumeFlash("compressedAir");
+      this.syncUI();
+    }
+
+    recordStoredAirConsumed(amount, hearthId = null, energyCost = 0) {
+      const used = Math.max(0, Number(amount) || 0);
+      if (used <= 0) return;
+      this.gameState.resources.consumed.storedAir += used;
+      this.triggerConsumeFlash("storedAir");
+
+      if (hearthId && this.gameState.resources.hearthUsage[hearthId]) {
+        const usage = this.gameState.resources.hearthUsage[hearthId];
+        usage.stokes += 1;
+        usage.airUsed += used;
+        usage.energyUsed += energyCost;
+        this.triggerConsumeFlash(`hearth:${hearthId}`);
+      }
+
+      this.syncUI();
+    }
+
+    triggerConsumeFlash(key) {
+      let el = this.elements.rows[key];
+      if (!el && key.startsWith("hearth:")) {
+        el = this.elements.hearths[key.slice(7)];
+      }
+      if (!el) return;
+      el.classList.remove("is-consuming");
+      void el.offsetWidth;
+      el.classList.add("is-consuming");
+      this.flashTimers.set(key, 0.45);
+    }
+
+    step(dt, isHudActive = false) {
+      for (const [key, timer] of this.flashTimers.entries()) {
+        const next = Math.max(0, timer - dt);
+        if (next === 0) {
+          this.flashTimers.delete(key);
+          if (key === "energyCard" && this.elements.energyCard) {
+            this.elements.energyCard.classList.remove("is-consuming");
+          } else if (key.startsWith("hearth:")) {
+            this.elements.hearths[key.slice(7)]?.classList.remove("is-consuming");
+          } else {
+            this.elements.rows[key]?.classList.remove("is-consuming");
+          }
+        } else {
+          this.flashTimers.set(key, next);
+        }
+      }
+
+      if (!isHudActive) {
+        return;
+      }
+
+      // Passive steam-dynamo recovery when bellows is idle; bonus recovery if forge objective stabilized
+      const baseRate = Number(this.gameState.resources?.dynamoRechargeRate) || 1.6;
+      const bonus = this.gameState.heatingObjective?.completed ? 0.9 : 0;
+      if (!this.gameState.bellowsActive && this.gameState.energy < this.gameState.energyMax) {
+        const nextEnergy = Math.min(
+          this.gameState.energyMax,
+          this.gameState.energy + (baseRate + bonus) * dt
+        );
+        this.hud.setEnergy(nextEnergy, this.gameState.energyMax);
+      }
+
+      this.syncUI();
+    }
+
+    syncUI() {
+      const compAvail = Math.round(this.gameState.airPressure);
+      const compMax = Math.round(this.gameState.airPressureMax || 100);
+      const { stored: storedAvail, max: storedMax } = this.getStoredTotals();
+      const energyAvail = Math.round(this.gameState.energy);
+      const energyMax = Math.round(this.gameState.energyMax || 100);
+
+      const consumed = this.gameState.resources.consumed;
+      const thresholds = this.gameState.resources.lowThresholds;
+
+      const compLow = compAvail <= thresholds.compressedAir;
+      const storedLow = storedAvail <= thresholds.storedAir;
+      const energyLow = energyAvail <= thresholds.energy;
+
+      const compPct = Math.max(0, Math.min(100, (compAvail / compMax) * 100));
+      const storedPct = Math.max(0, Math.min(100, (storedAvail / storedMax) * 100));
+      const energyPct = Math.max(0, Math.min(100, (energyAvail / energyMax) * 100));
+
+      if (this.elements.avail.compressedAir) this.elements.avail.compressedAir.textContent = `${compAvail}%`;
+      if (this.elements.used.compressedAir) this.elements.used.compressedAir.textContent = `-${Math.round(consumed.compressedAir)}%`;
+      if (this.elements.bars.compressedAir) this.elements.bars.compressedAir.style.width = `${compPct.toFixed(1)}%`;
+      if (this.elements.rows.compressedAir) this.elements.rows.compressedAir.classList.toggle("is-low", compLow);
+
+      if (this.elements.avail.storedAir) this.elements.avail.storedAir.textContent = `${Math.round(storedAvail)}/${storedMax}`;
+      if (this.elements.used.storedAir) this.elements.used.storedAir.textContent = `-${Math.round(consumed.storedAir)}`;
+      if (this.elements.bars.storedAir) this.elements.bars.storedAir.style.width = `${storedPct.toFixed(1)}%`;
+      if (this.elements.rows.storedAir) this.elements.rows.storedAir.classList.toggle("is-low", storedLow);
+
+      if (this.elements.avail.energy) this.elements.avail.energy.textContent = `${energyAvail}/${energyMax}`;
+      if (this.elements.used.energy) this.elements.used.energy.textContent = `-${Math.round(consumed.energy)}`;
+      if (this.elements.bars.energy) this.elements.bars.energy.style.width = `${energyPct.toFixed(1)}%`;
+      if (this.elements.rows.energy) this.elements.rows.energy.classList.toggle("is-low", energyLow);
+
+      const usage = this.gameState.resources.hearthUsage;
+      const labels = { aft: "I", core: "II", bow: "III" };
+      ["aft", "core", "bow"].forEach((id) => {
+        const el = this.elements.hearths[id];
+        if (el && usage[id]) {
+          el.textContent = `${labels[id]}: ${Math.round(usage[id].airUsed)}u (${usage[id].stokes})`;
+        }
+      });
+
+      const lowMessages = [];
+      if (energyAvail <= 0) lowMessages.push("Energy Empty!");
+      else if (energyLow) lowMessages.push("Energy Low");
+      if (compAvail <= 0) lowMessages.push("Comp Air Empty");
+      else if (compLow) lowMessages.push("Comp Air Low");
+      if (storedAvail <= 0) lowMessages.push("Bladders Empty");
+      else if (storedLow) lowMessages.push("Bladders Low");
+
+      const anyCritical = energyAvail <= 0 || (compAvail <= 0 && storedAvail <= 0);
+      const anyLow = lowMessages.length > 0;
+
+      if (this.elements.panel) {
+        this.elements.panel.classList.toggle("has-low-resource", anyLow);
+      }
+      if (this.elements.statusBadge) {
+        this.elements.statusBadge.classList.toggle("is-nominal", !anyLow);
+        this.elements.statusBadge.classList.toggle("is-low", anyLow && !anyCritical);
+        this.elements.statusBadge.classList.toggle("is-critical", anyCritical);
+        this.elements.statusBadge.textContent = anyCritical ? "CRITICAL" : anyLow ? "LOW" : "NOMINAL";
+      }
+      if (this.elements.warningBanner && this.elements.warningText) {
+        this.elements.warningBanner.classList.toggle("is-low", anyLow);
+        if (anyLow) {
+          this.elements.warningText.textContent = `Warning: ${lowMessages.join(" · ")}`;
+        } else {
+          const costs = this.gameState.resources.costs;
+          this.elements.warningText.textContent =
+            `Pump -${costs.bellowsPumpEnergy}E · Fill -${costs.bladderTransferEnergy}E · Stoke -${costs.hearthStokeAir}A/-${costs.hearthStokeEnergy}E`;
+        }
+      }
+    }
+
+    resetUsage() {
+      this.gameState.resources.consumed = { compressedAir: 0, storedAir: 0, energy: 0 };
+      this.gameState.resources.hearthUsage = {
+        aft: { stokes: 0, airUsed: 0, energyUsed: 0 },
+        core: { stokes: 0, airUsed: 0, energyUsed: 0 },
+        bow: { stokes: 0, airUsed: 0, energyUsed: 0 },
+      };
+      this.syncUI();
+    }
+
+    configureForLevel(levelConfig = {}) {
+      const profile = levelConfig.resourceProfile || {};
+      this.gameState.resources.costs = {
+        bellowsPumpEnergy: profile.bellowsPumpEnergy ?? 6,
+        bladderTransferEnergy: profile.bladderTransferEnergy ?? 2,
+        hearthStokeEnergy: profile.hearthStokeEnergy ?? 2,
+        hearthStokeAir: profile.hearthStokeAir ?? 12,
+      };
+      this.gameState.resources.dynamoRechargeRate = profile.dynamoRechargeRate ?? 1.6;
+      this.hud.setEnergy(profile.initialEnergy ?? 85, 100);
+      this.airPressure.setPressure(profile.initialAirPressure ?? 40, false);
+      for (const bladder of this.gameState.airBladders) {
+        bladder.stored = 0;
+      }
+      this.resetUsage();
+    }
+
+    getState() {
+      const { stored, max } = this.getStoredTotals();
+      const consumed = this.gameState.resources.consumed;
+      return {
+        available: {
+          compressedAir: Math.round(this.gameState.airPressure),
+          compressedAirMax: this.gameState.airPressureMax,
+          storedAir: Math.round(stored),
+          storedAirMax: max,
+          energy: Math.round(this.gameState.energy),
+          energyMax: this.gameState.energyMax,
+        },
+        consumed: {
+          compressedAir: Math.round(consumed.compressedAir),
+          storedAir: Math.round(consumed.storedAir),
+          energy: Math.round(consumed.energy),
+        },
+        hearthUsage: {
+          aft: { ...this.gameState.resources.hearthUsage.aft },
+          core: { ...this.gameState.resources.hearthUsage.core },
+          bow: { ...this.gameState.resources.hearthUsage.bow },
+        },
+        lowFlags: {
+          compressedAir: this.gameState.airPressure <= this.gameState.resources.lowThresholds.compressedAir,
+          storedAir: stored <= this.gameState.resources.lowThresholds.storedAir,
+          energy: this.gameState.energy <= this.gameState.resources.lowThresholds.energy,
+        },
+      };
+    }
+  }
+
+  const LEVEL_CONFIGS = [
+    {
+      id: 1,
+      name: "Basic Bellows Training",
+      difficulty: "Cadet",
+      diffClass: "is-cadet",
+      overview:
+        "Learn sea-lane navigation with the compass, pump compressed air with the Bellows Rig, fill your bladders, and heat the Core Forge.",
+      instructions: [
+        {
+          title: "Sail by the Compass",
+          body: "Use WASD or Arrow Keys to sail Port Calder -> Calder Shoal -> Meridian Buoy -> Bellows Haven.",
+        },
+        {
+          title: "Pump & Store Compressed Air",
+          body: "Operate the Bellows Rig to build Air Pressure, then press +Fill to store air in your bladders.",
+        },
+        {
+          title: "Heat the Core Forge",
+          body: "Supply stored air (+Air) to raise Hearth II (Core) into 700–900°C before or upon docking.",
+        },
+      ],
+      objectivesSummary: [
+        "Sail through 3 training checkpoints to Bellows Haven",
+        "Operate Bellows & fill Air Bladder storage",
+        "Stabilize Core Forge (700–900°C)",
+      ],
+      multiHearth: false,
+      activeHearthIds: ["core"],
+      initialHearthTemps: { aft: 680, core: 560, bow: 660 },
+      ambientCycleEnabled: false,
+      stormsEnabled: false,
+      southernWaypoints: ["Calder Shoal", "Meridian Buoy", "Bellows Haven"],
+      shipMaxSpeed: 160,
+      objectiveHoldSeconds: 1.0,
+      forgeCoolRate: 3.5,
+      resourceProfile: {
+        initialEnergy: 100,
+        initialAirPressure: 45,
+        bellowsPumpEnergy: 4,
+        bladderTransferEnergy: 1,
+        hearthStokeEnergy: 1,
+        hearthStokeAir: 10,
+        dynamoRechargeRate: 2.4,
+      },
+    },
+    {
+      id: 2,
+      name: "Multiple Hearth Challenge",
+      difficulty: "Navigator",
+      diffClass: "is-navigator",
+      overview:
+        "Balance all three linked hearths across Expansion warming and Contraction cooling cycles while managing air pressure and machine energy.",
+      instructions: [
+        {
+          title: "Maintain Three Linked Hearths",
+          body: "Keep Hearth I, Hearth II, and Hearth III simultaneously inside their target temperature bands.",
+        },
+        {
+          title: "Counter Environmental Cycles",
+          body: "Watch the Expansion/Contraction phase timer—Contraction cools all hearths rapidly.",
+        },
+        {
+          title: "Navigate All 6 Sea Checkpoints",
+          body: "Budget Energy and Compressed Air carefully across the full Southern channel.",
+        },
+      ],
+      objectivesSummary: [
+        "Stabilize all 3 linked hearths simultaneously",
+        "Adapt to Expansion & Contraction temperature cycles",
+        "Reach all 6 navigation checkpoints to Bellows Haven",
+      ],
+      multiHearth: true,
+      activeHearthIds: ["aft", "core", "bow"],
+      initialHearthTemps: { aft: 680, core: 540, bow: 660 },
+      ambientCycleEnabled: true,
+      phaseDuration: 24,
+      hearthWarmDrift: 3.5,
+      hearthCoolDrift: -7.0,
+      stormsEnabled: false,
+      southernWaypoints: null,
+      shipMaxSpeed: 152,
+      objectiveHoldSeconds: 1.5,
+      forgeCoolRate: 5.5,
+      resourceProfile: {
+        initialEnergy: 85,
+        initialAirPressure: 40,
+        bellowsPumpEnergy: 6,
+        bladderTransferEnergy: 2,
+        hearthStokeEnergy: 2,
+        hearthStokeAir: 12,
+        dynamoRechargeRate: 1.6,
+      },
+    },
+    {
+      id: 3,
+      name: "Declination Storm Challenge",
+      difficulty: "Master Captain",
+      diffClass: "is-master",
+      overview:
+        "Brave Mild, Moderate, and Severe declination storms that block sea lanes and deflect compass bearings while juggling all three hearths.",
+      instructions: [
+        {
+          title: "Heed Storm Warnings & Reroute",
+          body: "When a Declination Storm blocks South or North Route, switch to the clear alternative route.",
+        },
+        {
+          title: "Compensate for Compass Interference",
+          body: "Storms deflect the azimuth needle—follow the golden Destination Bug and chart beacons.",
+        },
+        {
+          title: "Master All Voyage Systems",
+          body: "Sustain all 3 hearths against faster cycles, manage strict resources, and dock at Bellows Haven.",
+        },
+      ],
+      objectivesSummary: [
+        "Survive dynamic Declination Storms & switch open routes",
+        "Maintain all 3 hearths under intense Expansion/Contraction swings",
+        "Manage compressed air, bladders & energy to reach Bellows Haven",
+      ],
+      multiHearth: true,
+      activeHearthIds: ["aft", "core", "bow"],
+      initialHearthTemps: { aft: 670, core: 530, bow: 640 },
+      ambientCycleEnabled: true,
+      phaseDuration: 18,
+      hearthWarmDrift: 4.2,
+      hearthCoolDrift: -8.2,
+      stormsEnabled: true,
+      southernWaypoints: null,
+      shipMaxSpeed: 142,
+      objectiveHoldSeconds: 2.0,
+      forgeCoolRate: 6.2,
+      resourceProfile: {
+        initialEnergy: 80,
+        initialAirPressure: 35,
+        bellowsPumpEnergy: 7,
+        bladderTransferEnergy: 2,
+        hearthStokeEnergy: 3,
+        hearthStokeAir: 14,
+        dynamoRechargeRate: 1.4,
+      },
+    },
+  ];
+
+  const SESSION_PROGRESS_KEY = "compassBellows.sessionProgress";
+
+  /**
+   * Three-Level Progression System.
+   * Orchestrates Level 1, 2, and 3 configurations, Level Selection, Pre-Level Briefing,
+   * Level Completion summary, progressive unlocking, and sessionStorage persistence.
+   */
+  class LevelProgressionSystem {
+    constructor(app) {
+      this.app = app;
+      this.levels = LEVEL_CONFIGS;
+      this.sessionProgress = this.loadSessionProgress();
+      this.currentLevelId = this.sessionProgress.unlockedLevel;
+      this.pendingLevelId = this.currentLevelId;
+      this.levelCompleted = false;
+      this.harborReminded = false;
+
+      this.elements = {
+        hudRoot: document.getElementById("game-hud"),
+        hudObjectives: document.getElementById("hud-level-objectives"),
+        levelCardsGrid: document.getElementById("level-cards-grid"),
+        sessionSummary: document.getElementById("level-session-summary"),
+        briefingEyebrow: document.getElementById("briefing-eyebrow"),
+        briefingTitle: document.getElementById("briefing-title"),
+        briefingSubtitle: document.getElementById("briefing-subtitle"),
+        briefingList: document.getElementById("briefing-instructions-list"),
+        startLevelBtn: document.getElementById("btn-start-level"),
+        briefingLevelsBtn: document.getElementById("btn-briefing-levels"),
+        completeEyebrow: document.getElementById("complete-eyebrow"),
+        completeTitle: document.getElementById("complete-title"),
+        completeBanner: document.getElementById("complete-unlock-banner"),
+        statCheckpoints: document.getElementById("complete-stat-checkpoints"),
+        statHearths: document.getElementById("complete-stat-hearths"),
+        statAir: document.getElementById("complete-stat-air"),
+        statEnergy: document.getElementById("complete-stat-energy"),
+        nextLevelBtn: document.getElementById("btn-next-level"),
+        replayLevelBtn: document.getElementById("btn-replay-level"),
+        completeLevelsBtn: document.getElementById("btn-complete-levels"),
+      };
+
+      this.renderLevelSelect();
+    }
+
+    loadSessionProgress() {
+      const fallback = { unlockedLevel: 1, completedLevels: [] };
+      try {
+        const raw = window.sessionStorage.getItem(SESSION_PROGRESS_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        const unlocked = Math.max(1, Math.min(3, Number(parsed?.unlockedLevel) || 1));
+        const completed = Array.isArray(parsed?.completedLevels)
+          ? [...new Set(parsed.completedLevels.map(Number).filter((n) => n >= 1 && n <= 3))]
+          : [];
+        return { unlockedLevel: unlocked, completedLevels: completed };
+      } catch {
+        return fallback;
+      }
+    }
+
+    saveSessionProgress() {
+      try {
+        window.sessionStorage.setItem(SESSION_PROGRESS_KEY, JSON.stringify(this.sessionProgress));
+      } catch {
+        // ignore storage quota or restricted context
+      }
+    }
+
+    getLevelConfig(levelId) {
+      return this.levels.find((lvl) => lvl.id === Number(levelId)) || this.levels[0];
+    }
+
+    isUnlocked(levelId) {
+      return Number(levelId) <= this.sessionProgress.unlockedLevel;
+    }
+
+    isCompleted(levelId) {
+      return this.sessionProgress.completedLevels.includes(Number(levelId));
+    }
+
+    renderLevelSelect() {
+      const { levelCardsGrid, sessionSummary } = this.elements;
+      if (sessionSummary) {
+        sessionSummary.textContent = `${this.sessionProgress.unlockedLevel} / ${this.levels.length} Unlocked · ${this.sessionProgress.completedLevels.length} Cleared`;
+      }
+      if (!levelCardsGrid) return;
+
+      levelCardsGrid.innerHTML = "";
+      this.levels.forEach((lvl) => {
+        const unlocked = this.isUnlocked(lvl.id);
+        const completed = this.isCompleted(lvl.id);
+
+        const card = document.createElement("article");
+        card.className = `level-card ${unlocked ? "is-unlocked" : "is-locked"} ${completed ? "is-completed" : ""}`;
+        card.setAttribute("data-level-card", String(lvl.id));
+
+        const stateLabel = completed ? "Completed ✓" : unlocked ? "Unlocked" : "Locked";
+        const stateClass = completed ? "is-completed" : unlocked ? "is-unlocked" : "is-locked";
+        const btnLabel = completed ? "Replay" : unlocked ? "Play Stage" : "Locked";
+
+        const objectivesHtml = lvl.objectivesSummary.map((obj) => `<li>${obj}</li>`).join("");
+
+        card.innerHTML = `
+          <div>
+            <div class="level-card-top">
+              <span class="level-num-badge">Level 0${lvl.id}</span>
+              <span class="level-diff-badge ${lvl.diffClass}">${lvl.difficulty}</span>
+            </div>
+            <h3 class="level-card-title">${lvl.name}</h3>
+            <ul class="level-card-objectives">${objectivesHtml}</ul>
+          </div>
+          <div class="level-card-footer">
+            <span class="level-state-tag ${stateClass}">${stateLabel}</span>
+            <button
+              id="btn-select-level-${lvl.id}"
+              class="level-select-btn"
+              type="button"
+              data-select-level="${lvl.id}"
+              ${unlocked ? "" : "disabled"}
+            >${btnLabel}</button>
+          </div>
+        `;
+        levelCardsGrid.appendChild(card);
+      });
+
+      levelCardsGrid.querySelectorAll("[data-select-level]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const levelId = Number(btn.getAttribute("data-select-level"));
+          if (this.isUnlocked(levelId)) {
+            this.app.sound.playClick();
+            this.openBriefing(levelId, btn);
+          }
+        });
+      });
+    }
+
+    openLevelSelect(opener = null) {
+      this.renderLevelSelect();
+      this.app.openModal("levelSelect", opener);
+    }
+
+    openBriefing(levelId = this.sessionProgress.unlockedLevel, opener = null) {
+      if (!this.isUnlocked(levelId)) {
+        this.app.sound.playWarning();
+        return false;
+      }
+
+      const cfg = this.getLevelConfig(levelId);
+      this.pendingLevelId = cfg.id;
+
+      const { briefingEyebrow, briefingTitle, briefingSubtitle, briefingList } = this.elements;
+      if (briefingEyebrow) briefingEyebrow.textContent = `Level 0${cfg.id} · ${cfg.difficulty}`;
+      if (briefingTitle) briefingTitle.textContent = cfg.name;
+      if (briefingSubtitle) briefingSubtitle.textContent = cfg.overview;
+
+      if (briefingList) {
+        briefingList.innerHTML = cfg.instructions
+          .map(
+            (step, idx) => `
+            <li>
+              <span class="instruction-badge">0${idx + 1}</span>
+              <div>
+                <strong>${step.title}</strong>
+                <p>${step.body}</p>
+              </div>
+            </li>
+          `
+          )
+          .join("");
+      }
+
+      this.app.openModal("levelBriefing", opener);
+      return true;
+    }
+
+    startLevel(levelId = this.pendingLevelId) {
+      if (!this.isUnlocked(levelId)) {
+        return false;
+      }
+
+      const cfg = this.getLevelConfig(levelId);
+      this.currentLevelId = cfg.id;
+      this.pendingLevelId = cfg.id;
+      this.levelCompleted = false;
+      this.harborReminded = false;
+
+      if (this.elements.hudRoot) {
+        this.elements.hudRoot.classList.toggle("is-level-1", cfg.id === 1);
+        this.elements.hudRoot.classList.toggle("is-level-2", cfg.id === 2);
+        this.elements.hudRoot.classList.toggle("is-level-3", cfg.id === 3);
+      }
+
+      this.app.hud.setLevel(cfg.id);
+      this.app.bellows.reset();
+      this.app.resources.configureForLevel(cfg);
+      this.app.ambientCycle.configureForLevel(cfg);
+      this.app.forge.configureForLevel(cfg);
+      this.app.storms.configureForLevel(cfg);
+      this.app.player.configureForLevel(cfg);
+
+      this.syncObjectivesHUD();
+      this.app.enterHudView();
+      this.app.airPressure.showMessage(`Level ${cfg.id}: ${cfg.name} — Set Sail!`);
+      return true;
+    }
+
+    syncObjectivesHUD() {
+      const cfg = this.getLevelConfig(this.currentLevelId);
+      const heatDone = Boolean(this.app.gameState.heatingObjective?.completed);
+      const reachedCount = this.app.player.checkpoints.filter((c) => c.reached).length;
+      const totalCp = this.app.player.checkpoints.length;
+      const harborDone = this.app.player.isDestinationReached();
+
+      if (this.elements.hudObjectives) {
+        const heatTag = cfg.multiHearth
+          ? heatDone
+            ? "Hearths ✓"
+            : `Hearths ${this.app.forge.getActiveHearths().filter((h) => this.app.forge.getHearthBand(h) === "stable").length}/3`
+          : heatDone
+            ? "Core Forge ✓"
+            : "Core Forge";
+        const navTag = harborDone ? "Harbor ✓" : `Buoys ${reachedCount}/${totalCp}`;
+        this.elements.hudObjectives.textContent = `Goal: ${heatTag} · ${navTag}`;
+      }
+    }
+
+    step(isHudActive = false) {
+      if (!isHudActive || this.levelCompleted) {
+        return;
+      }
+
+      this.syncObjectivesHUD();
+
+      const heatDone = Boolean(this.app.gameState.heatingObjective?.completed);
+      const harborDone = this.app.player.isDestinationReached();
+
+      if (harborDone && !heatDone && !this.harborReminded) {
+        this.harborReminded = true;
+        const cfg = this.getLevelConfig(this.currentLevelId);
+        this.app.airPressure.showMessage(
+          cfg.multiHearth
+            ? "Docked at Bellows Haven! Stabilize all 3 Hearths to complete stage."
+            : "Docked at Bellows Haven! Heat Core Forge into range to finish training."
+        );
+      }
+
+      if (heatDone && harborDone) {
+        this.completeCurrentLevel();
+      }
+    }
+
+    completeCurrentLevel() {
+      if (this.levelCompleted) {
+        return;
+      }
+      this.levelCompleted = true;
+      this.app.player.setActive(false);
+
+      const cfg = this.getLevelConfig(this.currentLevelId);
+      if (!this.sessionProgress.completedLevels.includes(cfg.id)) {
+        this.sessionProgress.completedLevels.push(cfg.id);
+      }
+      const prevUnlocked = this.sessionProgress.unlockedLevel;
+      if (cfg.id < 3) {
+        this.sessionProgress.unlockedLevel = Math.max(this.sessionProgress.unlockedLevel, cfg.id + 1);
+      }
+      this.saveSessionProgress();
+      this.renderLevelSelect();
+
+      const {
+        completeEyebrow,
+        completeTitle,
+        completeBanner,
+        statCheckpoints,
+        statHearths,
+        statAir,
+        statEnergy,
+        nextLevelBtn,
+      } = this.elements;
+
+      if (completeEyebrow) {
+        completeEyebrow.textContent = `Level 0${cfg.id} · ${cfg.difficulty} Cleared`;
+      }
+      if (completeTitle) {
+        completeTitle.textContent = `${cfg.name} Complete!`;
+      }
+      if (completeBanner) {
+        if (cfg.id < 3) {
+          const nextCfg = this.getLevelConfig(cfg.id + 1);
+          completeBanner.textContent =
+            prevUnlocked < cfg.id + 1
+              ? `Unlocked: Level ${nextCfg.id} — ${nextCfg.name}!`
+              : `Next Stage Ready: Level ${nextCfg.id} — ${nextCfg.name}`;
+        } else {
+          completeBanner.textContent =
+            "All 3 Compass Bellows Stages Cleared — Master Navigator of the Archipelago!";
+        }
+      }
+
+      const cpDone = this.app.player.checkpoints.filter((c) => c.reached).length;
+      const cpTotal = this.app.player.checkpoints.length;
+      const resState = this.app.resources.getState();
+
+      if (statCheckpoints) statCheckpoints.textContent = `${cpDone} / ${cpTotal}`;
+      if (statHearths) {
+        statHearths.textContent = cfg.multiHearth ? "3 / 3 Stabilized" : "Core Stabilized";
+      }
+      if (statAir) {
+        statAir.textContent = `${resState.consumed.storedAir + resState.consumed.compressedAir}u`;
+      }
+      if (statEnergy) {
+        statEnergy.textContent = `${resState.consumed.energy}`;
+      }
+
+      if (nextLevelBtn) {
+        nextLevelBtn.style.display = cfg.id < 3 ? "" : "none";
+      }
+
+      this.app.sound.playCheckpoint(true);
+      this.app.openModal("levelComplete");
+      return this.getState();
+    }
+
+    getState() {
+      return {
+        currentLevelId: this.currentLevelId,
+        pendingLevelId: this.pendingLevelId,
+        levelCompleted: this.levelCompleted,
+        unlockedLevel: this.sessionProgress.unlockedLevel,
+        completedLevels: [...this.sessionProgress.completedLevels],
+        heatObjectiveDone: Boolean(this.app.gameState.heatingObjective?.completed),
+        harborReached: this.app.player.isDestinationReached(),
+      };
+    }
+  }
+
+  /**
    * Main application controller for Compass Bellows.
    */
   class CompassBellowsApp {
@@ -3730,6 +4728,21 @@
         this.airPressure,
         this.sound
       );
+      this.resources = new ResourceManagementSystem(
+        this.gameState,
+        this.hud,
+        this.airPressure,
+        this.sound
+      );
+
+      this.bellows.setResourceManager(this.resources);
+      this.airPressure.setResourceManager(this.resources);
+      this.airBladders.setResourceManager(this.resources);
+      this.forge.setResourceManager(this.resources);
+      this.player.onCheckpointReached = ({ isFinal }) => {
+        this.resources.grantEnergy(isFinal ? 18 : 10, isFinal ? "Harbor Dynamo Surge" : "Buoy Dynamo");
+      };
+      this.levels = new LevelProgressionSystem(this);
 
       this.assets = {
         images: new Map(),
@@ -3764,6 +4777,7 @@
 
       const mainMenu = document.getElementById("main-menu");
       const playBtn = document.getElementById("btn-play");
+      const levelSelectBtn = document.getElementById("btn-level-select");
       const instructionsBtn = document.getElementById("btn-instructions");
       const settingsBtn = document.getElementById("btn-settings");
       const creditsBtn = document.getElementById("btn-credits");
@@ -3772,12 +4786,16 @@
       const quickSoundLabel = document.getElementById("quick-sound-label");
       const settingsSoundToggle = document.getElementById("settings-sound-toggle");
       const settingsSoundText = document.getElementById("settings-sound-text");
+      const hudLevelsBtn = document.getElementById("hud-levels-btn");
       const hudSoundBtn = document.getElementById("hud-sound-btn");
       const hudSoundLabel = document.getElementById("hud-sound-label");
       const hudMenuBtn = document.getElementById("hud-menu-btn");
 
       const modals = {
         play: document.getElementById("play-staging"),
+        levelSelect: document.getElementById("modal-level-select"),
+        levelBriefing: document.getElementById("modal-level-briefing"),
+        levelComplete: document.getElementById("modal-level-complete"),
         instructions: document.getElementById("modal-instructions"),
         settings: document.getElementById("modal-settings"),
         credits: document.getElementById("modal-credits"),
@@ -3797,6 +4815,7 @@
         progressTrack,
         mainMenu,
         playBtn,
+        levelSelectBtn,
         instructionsBtn,
         settingsBtn,
         creditsBtn,
@@ -3804,6 +4823,7 @@
         quickSoundLabel,
         settingsSoundToggle,
         settingsSoundText,
+        hudLevelsBtn,
         hudSoundBtn,
         hudSoundLabel,
         hudMenuBtn,
@@ -3838,17 +4858,25 @@
     bindEvents() {
       const {
         playBtn,
+        levelSelectBtn,
         instructionsBtn,
         settingsBtn,
         creditsBtn,
         quickSoundBtn,
         settingsSoundToggle,
+        hudLevelsBtn,
         hudSoundBtn,
         hudMenuBtn,
         modals,
       } = this.elements;
 
-      const menuButtons = [playBtn, instructionsBtn, settingsBtn, creditsBtn].filter(Boolean);
+      const menuButtons = [
+        playBtn,
+        levelSelectBtn,
+        instructionsBtn,
+        settingsBtn,
+        creditsBtn,
+      ].filter(Boolean);
       menuButtons.forEach((btn) => {
         btn.addEventListener("mouseenter", () => this.sound.playHover());
       });
@@ -3856,7 +4884,65 @@
       if (playBtn) {
         playBtn.addEventListener("click", () => {
           this.sound.playClick();
-          this.enterHudView();
+          this.levels.openBriefing(this.levels.sessionProgress.unlockedLevel, playBtn);
+        });
+      }
+
+      if (levelSelectBtn) {
+        levelSelectBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.openLevelSelect(levelSelectBtn);
+        });
+      }
+
+      if (hudLevelsBtn) {
+        hudLevelsBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.openLevelSelect(hudLevelsBtn);
+        });
+      }
+
+      const {
+        startLevelBtn,
+        briefingLevelsBtn,
+        nextLevelBtn,
+        replayLevelBtn,
+        completeLevelsBtn,
+      } = this.levels.elements;
+
+      if (startLevelBtn) {
+        startLevelBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.startLevel(this.levels.pendingLevelId);
+        });
+      }
+
+      if (briefingLevelsBtn) {
+        briefingLevelsBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.openLevelSelect(briefingLevelsBtn);
+        });
+      }
+
+      if (nextLevelBtn) {
+        nextLevelBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          const nextId = Math.min(3, this.levels.currentLevelId + 1);
+          this.levels.openBriefing(nextId, nextLevelBtn);
+        });
+      }
+
+      if (replayLevelBtn) {
+        replayLevelBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.startLevel(this.levels.currentLevelId);
+        });
+      }
+
+      if (completeLevelsBtn) {
+        completeLevelsBtn.addEventListener("click", () => {
+          this.sound.playClick();
+          this.levels.openLevelSelect(completeLevelsBtn);
         });
       }
 
@@ -4124,6 +5210,8 @@
       this.ambientCycle.step(dt, isActive);
       this.forge.step(dt, isActive);
       this.storms.step(dt, isActive);
+      this.resources.step(dt, isActive);
+      this.levels.step(isActive);
       if (!reduceMotion) {
         this.mapRenderer.update(dt);
       }
