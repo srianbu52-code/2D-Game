@@ -5478,19 +5478,19 @@
           title: "1. Ocean Map & Destination",
           body: "This sea chart plots your voyage from Port Calder (west) to Bellows Haven (east). Golden markers show your harbor destination.",
           hint: "View the glowing route on the sea chart, then press Next Step.",
-          focusId: "hud-progress-card",
+          focusId: "hud-progress-track",
         },
         {
           title: "2. The Brass Compass",
           body: "The rotating brass needle and Azimuth gauge track heading and distance. Click the Compass dial anytime to ping a glowing sightline!",
           hint: "Try clicking the Compass Dial or press Next Step.",
-          focusId: "hud-compass-card",
+          focusId: "compass-nav",
         },
         {
           title: "3. Move Your Ship (WASD / Arrows)",
           body: "Steer across the sea route using Arrow Keys or W / A / S / D toward coastal buoys and Harbor.",
           hint: "Hold any Arrow or WASD key briefly to test navigation!",
-          focusId: "hud-compass-card",
+          focusId: "compass-nav",
           checkAuto: () => Math.hypot(this.app.player.pos.x - 186, this.app.player.pos.y - 318) > 18,
         },
         {
@@ -5524,19 +5524,19 @@
           title: "8. Maintain Hearth Temperatures",
           body: "Keep active Hearth(s) inside the glowing 700–900°C band. From Level 2 onward, you balance all 3 linked hearths together!",
           hint: "Check both the Hearth card and the HUD Hearth Monitor.",
-          focusId: "linked-hearths",
+          focusId: "forge-furnace",
         },
         {
           title: "9. Expansion & Contraction Phases",
           body: "Starting Level 3, environmental cycles shift between warming Expansion and cooling Contraction. Stockpile stored air before Contraction!",
           hint: "Keep an eye on the Phase Timer at the top bar in Levels 3–5.",
-          focusId: "hud-objectives-card",
+          focusId: "hud-level-objectives",
         },
         {
           title: "10. Declination Storms & Routes",
           body: "In Levels 4 & 5, red/amber Declination Storms warn early, deflect the compass, and block one lane—switch to North or South Route!",
           hint: "Storm Warnings give you time to reroute safely.",
-          focusId: "hud-objectives-card",
+          focusId: "hud-level-objectives",
         },
         {
           title: "11. Checkpoints & Level Objectives",
@@ -6938,8 +6938,7 @@
       if (pauseTutorialBtn) {
         pauseTutorialBtn.addEventListener("click", () => {
           this.sound.playClick();
-          this.pauseReturnPending = false;
-          this.closeActiveModal(false);
+          this.resumePause();
           this.tutorial.start(this.levels.currentLevelId !== 1);
         });
       }
@@ -7279,7 +7278,7 @@
         hudSoundBtn.setAttribute("aria-pressed", String(isMuted));
       }
       if (hudSoundLabel) {
-        hudSoundLabel.textContent = isMuted ? "MUTED" : "ON";
+        hudSoundLabel.textContent = isMuted ? "Audio OFF" : "Audio ON";
       }
     }
 
@@ -7332,11 +7331,20 @@
 
       target.classList.remove("is-hidden");
 
+      const panel = target.querySelector(".nautical-panel");
+      if (panel) {
+        panel.scrollTop = 0;
+      }
+      const scrollList = target.querySelector(".instruction-list--scrollable");
+      if (scrollList) {
+        scrollList.scrollTop = 0;
+      }
+
       const firstFocusable = target.querySelector(
         "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
       );
       if (firstFocusable) {
-        firstFocusable.focus();
+        firstFocusable.focus({ preventScroll: true });
       }
     }
 
@@ -7389,6 +7397,53 @@
           this.togglePause();
         }
         return;
+      }
+
+      if (!event.repeat && event.code === "KeyP" && this.state === GameState.HUD && !this.levels.levelEnded) {
+        if (!this.activeModal || this.activeModal === this.elements.modals.pause) {
+          event.preventDefault();
+          this.sound.playClick();
+          this.togglePause();
+          return;
+        }
+      }
+
+      if (
+        !event.repeat &&
+        event.code === "KeyM" &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+      ) {
+        event.preventDefault();
+        this.sound.toggleMute();
+        this.syncSoundUI();
+        return;
+      }
+
+      // Keyboard vertical scrolling support inside active modals (How to Play, Level Select, etc.)
+      if (
+        this.activeModal &&
+        (event.key === "ArrowDown" ||
+          event.key === "ArrowUp" ||
+          event.key === "PageDown" ||
+          event.key === "PageUp") &&
+        document.activeElement?.type !== "range"
+      ) {
+        const scrollTarget =
+          this.activeModal.querySelector(".instruction-list--scrollable") ||
+          this.activeModal.querySelector(".nautical-panel");
+        if (scrollTarget && scrollTarget.scrollHeight > scrollTarget.clientHeight) {
+          event.preventDefault();
+          const delta =
+            event.key === "PageDown"
+              ? scrollTarget.clientHeight * 0.8
+              : event.key === "PageUp"
+                ? -scrollTarget.clientHeight * 0.8
+                : event.key === "ArrowDown"
+                  ? 56
+                  : -56;
+          scrollTarget.scrollBy({ top: delta, behavior: "smooth" });
+          return;
+        }
       }
 
       if (event.code === "Space" && this.levels.isGameplayActive()) {

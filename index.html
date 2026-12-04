@@ -312,8 +312,8 @@
                 id="hud-pause-btn"
                 class="hud-action-btn"
                 type="button"
-                aria-label="Pause Game (Escape)"
-                title="Pause Game (Esc)"
+                aria-label="Pause Game (Escape or P)"
+                title="Pause Game (Esc / P)"
               >
                 <span>Pause</span>
               </button>
@@ -331,18 +331,18 @@
                 class="hud-action-btn"
                 type="button"
                 aria-pressed="true"
-                aria-label="Toggle Sound Effects"
-                title="Toggle Sound"
+                aria-label="Toggle Music &amp; Sound Effects (M)"
+                title="Toggle Music &amp; Sound (M)"
               >
                 <span class="sound-dot" aria-hidden="true"></span>
-                <span id="hud-sound-label">ON</span>
+                <span id="hud-sound-label">Audio ON</span>
               </button>
               <button
                 id="hud-menu-btn"
                 class="hud-action-btn"
                 type="button"
                 aria-label="Return to Main Menu"
-                title="Return to Main Menu"
+                title="Main Menu (Home)"
               >
                 <span>Menu</span>
               </button>
@@ -1536,37 +1536,95 @@
           >
             ✕
           </button>
-          <p class="panel-eyebrow">Navigator's Manual</p>
+          <p class="panel-eyebrow">Navigator's Complete 11-Step Manual</p>
           <h2 id="instructions-title" class="panel-title">How to Play</h2>
 
-          <ul class="instruction-list">
+          <ul class="instruction-list instruction-list--scrollable" tabindex="0" aria-label="Full 11-step gameplay instructions">
             <li>
               <span class="instruction-badge">01</span>
               <div>
-                <strong>Navigate &amp; Read the Compass</strong>
-                <p>Use <strong>WASD</strong> or <strong>Arrow Keys</strong> to steer toward the golden Harbor marker. Click the compass dial to ping your bearing.</p>
+                <strong>Ocean Map &amp; Destination Harbor</strong>
+                <p>Survey the sea chart from Port Calder (west) to the golden Destination beacon (east). Sea lanes guide you safely between archipelago islands.</p>
               </div>
             </li>
             <li>
               <span class="instruction-badge">02</span>
               <div>
-                <strong>Operate Bellows &amp; Air Bladders</strong>
-                <p>Click <strong>Operate Bellows</strong> (or press <strong>Space</strong>) to build Air Pressure, then click <strong>+Fill</strong> to store air in bladders.</p>
+                <strong>Brass Compass &amp; Azimuth Needle</strong>
+                <p>Follow the rotating brass needle and Destination Bug for bearing and distance. Click the Compass Dial anytime to flash a glowing sightline.</p>
               </div>
             </li>
             <li>
               <span class="instruction-badge">03</span>
               <div>
-                <strong>Stabilize Hearths &amp; Dodge Storms</strong>
-                <p>Click <strong>+Air</strong> on low hearths during Contraction cooling, watch Expansion heat, and switch routes (or click a sea lane) to avoid Declination Storms.</p>
+                <strong>Navigate Your Ship (WASD / Arrow Keys)</strong>
+                <p>Hold <strong>W / A / S / D</strong> or <strong>Arrow Keys</strong> to sail across coastal checkpoints toward Harbor.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">04</span>
+              <div>
+                <strong>Operate the Mechanical Bellows Rig</strong>
+                <p>Click <strong>Operate Bellows</strong> (bottom-right) or press <strong>Spacebar</strong> to pump compressed air using Machine Energy.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">05</span>
+              <div>
+                <strong>Generate &amp; Monitor Compressed Air</strong>
+                <p>Each pump raises the Compressed Air gauge at the bottom HUD. Keep Energy healthy by clearing checkpoints and keeping hearths balanced.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">06</span>
+              <div>
+                <strong>Store Air in Port &amp; Starboard Bladders</strong>
+                <p>Click <strong>+Fill</strong> on an Air Bladder vessel to move compressed air safely into reserve storage (Level 1 uses Port Bladder; Levels 2–5 use both).</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">07</span>
+              <div>
+                <strong>Supply the Forge with Stored Air</strong>
+                <p>Click <strong>+Air</strong> on a Hearth burner to inject stored bladder air and raise its firebox temperature.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">08</span>
+              <div>
+                <strong>Maintain Linked Hearth Temperatures</strong>
+                <p>Keep all active hearths inside their green <strong>700–900°C</strong> target bands. Never let any hearth drop below 320°C or exceed 1080°C.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">09</span>
+              <div>
+                <strong>Expansion &amp; Contraction Phases (Levels 3–5)</strong>
+                <p>Watch the top Phase Timer: <strong>Expansion</strong> warms hearths gently, while <strong>Contraction</strong> cools them faster—stockpile air beforehand!</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">10</span>
+              <div>
+                <strong>Declination Storms &amp; Route Switching (Levels 4–5)</strong>
+                <p>Storm Warnings alert you before a lane is blocked and the needle deflects. Click <strong>North</strong> / <strong>South Route</strong> buttons (or click directly on an open sea lane) to reroute.</p>
+              </div>
+            </li>
+            <li>
+              <span class="instruction-badge">11</span>
+              <div>
+                <strong>Checkpoints, Level 5 Beacon &amp; Victory</strong>
+                <p>Reach all route buoys, calibrate the <strong>Tempest Crown Beacon</strong> in Level 5, finish Hearth and Resource objectives, and dock at Harbor to earn Gold ratings!</p>
               </div>
             </li>
           </ul>
 
           <div class="controls-guide-box">
-            <span><strong>Esc:</strong> Pause</span>
-            <span><strong>Space:</strong> Bellows</span>
-            <span><strong>Mouse:</strong> Click Machines &amp; Routes</span>
+            <span><strong>Move:</strong> WASD / Arrows</span>
+            <span><strong>Bellows:</strong> Space</span>
+            <span><strong>Pause:</strong> Esc / P</span>
+            <span><strong>Audio:</strong> M</span>
+            <span><strong>Mouse:</strong> Machines &amp; Routes</span>
           </div>
 
           <div class="panel-actions panel-actions--split">

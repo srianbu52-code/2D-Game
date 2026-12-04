@@ -193,7 +193,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(16px, 2.8vh, 34px) clamp(20px, 3vw, 40px);
+  padding: clamp(10px, 2vh, 24px) clamp(14px, 2.5vw, 34px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   opacity: 1;
   visibility: visible;
   transform: scale(1);
@@ -563,26 +566,37 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(3, 10, 20, 0.68);
+  padding: clamp(8px, 1.8vh, 18px);
+  overflow: hidden;
+  background: rgba(3, 10, 20, 0.72);
   backdrop-filter: blur(6px);
   opacity: 1;
   visibility: visible;
   transition:
     opacity var(--transition-ui),
-    visibility var(--transition-ui);
+    visibility 0s linear 0s;
 }
 
 .modal-overlay.is-hidden {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transition:
+    opacity var(--transition-ui),
+    visibility 0s linear 220ms;
 }
 
 .nautical-panel {
   position: relative;
-  width: min(520px, 92%);
-  padding: clamp(20px, 3vh, 30px) clamp(22px, 3vw, 34px);
+  width: min(560px, 94%);
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 169, 98, 0.72) rgba(5, 17, 32, 0.55);
+  padding: clamp(16px, 2.5vh, 26px) clamp(18px, 2.6vw, 30px);
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(12, 34, 62, 0.96) 0%, var(--surface-panel) 100%);
   border: 1px solid var(--border-strong);
@@ -591,6 +605,29 @@ body {
     inset 0 1px 0 rgba(240, 207, 139, 0.2);
   transform: translateY(0) scale(1);
   transition: transform var(--transition-ui);
+}
+
+.nautical-panel::-webkit-scrollbar,
+.instruction-list--scrollable::-webkit-scrollbar {
+  width: 8px;
+}
+
+.nautical-panel::-webkit-scrollbar-track,
+.instruction-list--scrollable::-webkit-scrollbar-track {
+  background: rgba(5, 17, 32, 0.65);
+  border-radius: 999px;
+}
+
+.nautical-panel::-webkit-scrollbar-thumb,
+.instruction-list--scrollable::-webkit-scrollbar-thumb {
+  background: rgba(212, 169, 98, 0.62);
+  border-radius: 999px;
+  border: 2px solid rgba(5, 17, 32, 0.65);
+}
+
+.nautical-panel::-webkit-scrollbar-thumb:hover,
+.instruction-list--scrollable::-webkit-scrollbar-thumb:hover {
+  background: rgba(240, 207, 139, 0.88);
 }
 
 .modal-overlay.is-hidden .nautical-panel {
@@ -684,8 +721,19 @@ body {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.instruction-list--scrollable {
+  max-height: min(46vh, 360px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 8px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 169, 98, 0.72) rgba(5, 17, 32, 0.55);
 }
 
 .instruction-list li {
@@ -1031,14 +1079,18 @@ body {
   transform: scale(1);
   transition:
     opacity var(--transition-overlay),
-    visibility var(--transition-overlay),
-    transform var(--transition-overlay);
+    transform var(--transition-overlay),
+    visibility 0s linear 0s;
 }
 
 .game-hud.is-hidden {
   opacity: 0;
   visibility: hidden;
   transform: scale(1.012);
+  transition:
+    opacity var(--transition-overlay),
+    transform var(--transition-overlay),
+    visibility 0s linear 280ms;
 }
 
 /* Shared Nautical Brass & Navy Plaque */
@@ -1079,19 +1131,20 @@ body {
 /* Top HUD Perimeter Bar */
 .hud-top-bar {
   position: absolute;
-  top: clamp(10px, 1.8vh, 18px);
-  left: clamp(16px, 2.2vw, 28px);
-  right: clamp(16px, 2.2vw, 28px);
+  top: clamp(6px, 1.2vh, 14px);
+  left: clamp(10px, 1.4vw, 22px);
+  right: clamp(10px, 1.4vw, 22px);
   display: grid;
-  grid-template-columns: auto minmax(200px, 1fr) auto;
+  grid-template-columns: auto minmax(150px, 1fr) auto;
   align-items: center;
-  gap: clamp(10px, 1.5vw, 20px);
+  gap: clamp(6px, 0.75vw, 14px);
 }
 
 .hud-group {
   display: flex;
   align-items: center;
-  gap: clamp(8px, 1vw, 12px);
+  gap: clamp(5px, 0.65vw, 10px);
+  min-width: 0;
 }
 
 .hud-icon {
@@ -1159,8 +1212,8 @@ body {
 .hud-level {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: clamp(6px, 1vh, 9px) clamp(12px, 1.3vw, 16px);
+  gap: 7px;
+  padding: clamp(5px, 0.8vh, 8px) clamp(8px, 0.95vw, 13px);
 }
 
 /* Environmental Phase Indicator */
@@ -1168,9 +1221,9 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-width: clamp(162px, 14.5vw, 196px);
-  padding: clamp(5px, 0.85vh, 8px) clamp(10px, 1.1vw, 14px) clamp(7px, 1vh, 10px);
+  gap: 7px;
+  min-width: clamp(132px, 11.5vw, 174px);
+  padding: clamp(4px, 0.75vh, 7px) clamp(8px, 0.9vw, 12px) clamp(6px, 0.9vh, 9px);
   overflow: hidden;
   transition:
     border-color var(--transition-ui),
@@ -1257,12 +1310,13 @@ body {
 
 /* Center Game / Voyage Progress Bar */
 .hud-progress-card {
-  width: min(340px, 100%);
+  width: min(260px, 100%);
+  min-width: 150px;
   justify-self: center;
-  padding: clamp(7px, 1vh, 10px) clamp(14px, 1.4vw, 18px);
+  padding: clamp(5px, 0.85vh, 8px) clamp(10px, 1.1vw, 14px);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .hud-progress-head,
@@ -1271,7 +1325,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .hud-title-inline {
@@ -1284,40 +1338,43 @@ body {
 .hud-energy-card {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-width: clamp(148px, 14vw, 185px);
-  padding: clamp(6px, 1vh, 9px) clamp(12px, 1.3vw, 15px);
+  gap: 7px;
+  min-width: clamp(118px, 11vw, 158px);
+  padding: clamp(5px, 0.8vh, 8px) clamp(8px, 0.95vw, 12px);
 }
 
 .hud-energy-body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
-/* HUD Utility Buttons (Sound & Return to Menu) */
+/* HUD Utility Buttons (Pause, Levels, Audio & Menu) */
 .hud-utility-btns {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .hud-action-btn {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: clamp(7px, 1vh, 9px) clamp(10px, 1.1vw, 13px);
-  border-radius: 8px;
+  gap: 5px;
+  padding: clamp(5px, 0.75vh, 7px) clamp(7px, 0.78vw, 10px);
+  border-radius: 7px;
   border: 1px solid rgba(212, 169, 98, 0.42);
   background: linear-gradient(180deg, rgba(16, 44, 77, 0.9) 0%, rgba(7, 22, 41, 0.94) 100%);
   color: var(--text-parchment);
   font-family: var(--font-display);
-  font-size: clamp(0.68rem, 0.85vw, 0.78rem);
+  font-size: clamp(0.6rem, 0.72vw, 0.72rem);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   box-shadow: 0 6px 16px rgba(1, 7, 15, 0.52);
   transition:
@@ -2802,21 +2859,22 @@ body {
 
 @media (max-height: 760px) {
   .menu-shell {
-    gap: 10px;
-    padding: 14px 24px;
+    gap: 7px;
+    padding: 12px 22px;
   }
 
   .menu-compass {
-    width: 52px;
-    height: 52px;
+    width: 48px;
+    height: 48px;
   }
 
   .menu-nav {
-    gap: 8px;
+    gap: 5px;
   }
 
   .menu-btn {
-    padding: 8px 16px;
+    padding: 6px 14px;
+    font-size: 0.84rem;
   }
 
   .coord-stamp {
@@ -2824,62 +2882,88 @@ body {
   }
 
   .hud-bottom-dock {
-    width: min(470px, 44%);
+    width: min(460px, 43%);
+  }
+
+  .compass-nav {
+    bottom: 8px;
+    left: 12px;
+    gap: 4px;
   }
 
   .compass-dial-btn {
-    width: 124px;
-    height: 124px;
+    width: 112px;
+    height: 112px;
   }
 
   .compass-readout {
-    width: 156px;
-    padding: 6px 10px;
+    width: 152px;
+    padding: 5px 9px;
+  }
+
+  .hud-resource-panel {
+    top: 66px;
+    right: 12px;
+    width: 184px;
+    padding: 5px 7px;
+    gap: 3px;
+  }
+
+  .res-metrics {
+    gap: 3px;
+  }
+
+  .res-metric-row {
+    padding: 2px 5px;
+  }
+
+  .engine-deck-right {
+    bottom: 8px;
+    right: 12px;
+    width: 184px;
   }
 
   .bellows-rig {
     width: 100%;
-    padding: 6px 9px;
+    padding: 5px 8px;
     gap: 4px;
   }
 
-  .engine-deck-right {
-    width: 186px;
-  }
-
   .air-bladders {
-    padding: 6px 8px;
-    gap: 5px;
-  }
-
-  .bladder-chamber {
-    height: 42px;
-  }
-
-  .forge-furnace {
-    width: 288px;
     padding: 5px 7px;
     gap: 4px;
   }
 
-  .hearth-unit {
-    padding: 4px 4px 5px;
+  .bladder-chamber {
+    height: 36px;
+  }
+
+  .forge-furnace {
+    top: 64px;
+    left: 12px;
+    width: 274px;
+    padding: 5px 7px;
     gap: 3px;
+  }
+
+  .hearth-unit {
+    padding: 3px 4px 4px;
+    gap: 2px;
   }
 }
 
 @media (max-width: 1180px) {
   .hud-top-bar {
-    grid-template-columns: auto 1fr auto;
-    gap: 8px;
+    grid-template-columns: auto minmax(140px, 1fr) auto;
+    gap: 6px;
   }
 
   .hud-energy-card {
-    min-width: 132px;
+    min-width: 116px;
   }
 
   .hud-bottom-dock {
-    width: min(460px, 44%);
+    width: min(440px, 42%);
   }
 }
 
@@ -4000,8 +4084,8 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-width: clamp(92px, 8.6vw, 122px);
-  padding: 5px 10px;
+  min-width: clamp(72px, 6.8vw, 102px);
+  padding: 4px 8px;
   gap: 1px;
   transition:
     border-color var(--transition-ui),
@@ -4353,11 +4437,11 @@ body {
 }
 
 .hud-mission-name {
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   font-weight: 600;
   color: #e6dcc8;
-  letter-spacing: 0.03em;
-  max-width: 175px;
+  letter-spacing: 0.02em;
+  max-width: clamp(84px, 8.2vw, 134px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4387,12 +4471,11 @@ body {
 /* Interactive 11-Step Guided Tutorial Overlay */
 .hud-tutorial-guide {
   position: absolute;
-  top: 72px;
+  top: clamp(130px, 19vh, 148px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(470px, calc(100% - 440px));
-  min-width: 310px;
-  padding: 10px 14px;
+  width: clamp(290px, 34vw, 410px);
+  padding: 10px 13px;
   border-radius: 10px;
   border: 1px solid rgba(240, 207, 139, 0.72);
   background: linear-gradient(165deg, rgba(9, 28, 52, 0.95) 0%, rgba(5, 17, 33, 0.96) 100%);
@@ -4401,10 +4484,17 @@ body {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   animation: panel-float-in 260ms ease-out both;
 }
 
+.game-hud.is-level-1 .hud-tutorial-guide,
+.game-hud.is-level-2 .hud-tutorial-guide,
+.game-hud.is-level-3 .hud-tutorial-guide {
+  top: clamp(72px, 10.2vh, 90px);
+}
+
+.tut-head,
 .tutorial-guide-head {
   display: flex;
   align-items: center;
@@ -4412,42 +4502,50 @@ body {
   gap: 8px;
 }
 
+.tut-step-badge,
 .tutorial-step-badge {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: rgba(212, 169, 98, 0.18);
   border: 1px solid rgba(212, 169, 98, 0.5);
   color: var(--brass-light);
+  white-space: nowrap;
 }
 
+.tut-skip-btn,
 .tutorial-skip-btn {
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 5px;
-  border: 1px solid rgba(164, 184, 204, 0.35);
-  background: rgba(16, 38, 66, 0.8);
-  color: #cbd9e6;
+  border: 1px solid rgba(164, 184, 204, 0.42);
+  background: rgba(16, 38, 66, 0.88);
+  color: #dbe6f0;
   font-size: 0.64rem;
-  font-weight: 600;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
+.tut-skip-btn:hover,
 .tutorial-skip-btn:hover {
   border-color: var(--brass-light);
   color: #fff;
 }
 
+.tut-title,
 .tutorial-step-title {
   font-family: var(--font-display);
-  font-size: 0.9rem;
-  letter-spacing: 0.04em;
+  font-size: 0.84rem;
+  letter-spacing: 0.03em;
   color: var(--brass-light);
   margin: 0;
+  flex: 1;
 }
 
+.tut-body,
 .tutorial-step-body {
   font-size: 0.74rem;
   line-height: 1.38;
@@ -4455,41 +4553,62 @@ body {
   margin: 0;
 }
 
+.tut-hint,
 .tutorial-action-hint {
-  font-size: 0.69rem;
-  line-height: 1.3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  line-height: 1.28;
   color: #9ce8f7;
   padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(18, 62, 86, 0.5);
-  border: 1px solid rgba(99, 197, 218, 0.35);
+  background: rgba(18, 62, 86, 0.52);
+  border: 1px solid rgba(99, 197, 218, 0.36);
+  flex: 1;
 }
 
+.tut-arrow {
+  color: var(--brass-light);
+  font-weight: 800;
+}
+
+.tut-footer,
 .tutorial-guide-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   margin-top: 2px;
+  flex-wrap: wrap;
 }
 
+.tut-nav-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tut-btn,
 .tutorial-nav-btn {
-  padding: 4px 11px;
+  padding: 5px 11px;
   border-radius: 6px;
-  border: 1px solid rgba(212, 169, 98, 0.45);
-  background: rgba(14, 38, 68, 0.9);
-  color: var(--text-parchment);
+  border: 1px solid var(--brass-light);
+  background: linear-gradient(180deg, rgba(188, 140, 62, 0.86), rgba(124, 86, 30, 0.94));
+  color: #fff6df;
   font-size: 0.68rem;
   font-weight: 700;
   cursor: pointer;
 }
 
-.tutorial-nav-btn--primary {
-  border-color: var(--brass-light);
-  background: linear-gradient(180deg, rgba(188, 140, 62, 0.85), rgba(124, 86, 30, 0.92));
-  color: #fff6df;
+.tut-btn--ghost {
+  border-color: rgba(212, 169, 98, 0.45);
+  background: rgba(14, 38, 68, 0.9);
+  color: var(--text-parchment);
 }
 
+.tut-btn:disabled,
 .tutorial-nav-btn:disabled {
   opacity: 0.42;
   cursor: not-allowed;
@@ -4515,7 +4634,7 @@ body {
 
 /* Welcome Modal & Beginner Guide */
 .welcome-panel {
-  max-height: min(92vh, 690px);
+  max-height: 100%;
   overflow-y: auto;
   padding: 18px 22px;
 }
@@ -4546,23 +4665,21 @@ body {
   gap: 4px;
 }
 
-.welcome-svg {
-  width: 44px;
-  height: 44px;
-}
-
-.welcome-card h3 {
+.welcome-card strong {
   font-family: var(--font-display);
   font-size: 0.74rem;
   color: var(--brass-light);
-  margin: 0;
 }
 
-.welcome-card p {
+.welcome-card span {
   font-size: 0.67rem;
   line-height: 1.3;
   color: #cedae6;
-  margin: 0;
+}
+
+.welcome-svg {
+  width: 44px;
+  height: 44px;
 }
 
 .welcome-footer-grid {
@@ -4580,43 +4697,42 @@ body {
   background: rgba(6, 20, 38, 0.75);
 }
 
-.controls-guide-box h3,
-.welcome-mission-box h3 {
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  color: var(--brass-light);
-  margin: 0 0 5px;
-}
-
-.controls-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: 0.7rem;
-  line-height: 1.48;
+.controls-guide-box {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin-bottom: 12px;
+  font-size: 0.74rem;
   color: #dce6f0;
 }
 
-.controls-list strong {
+.controls-guide-box strong {
   color: var(--seafoam);
-}
-
-.welcome-mission-box p {
-  font-size: 0.71rem;
-  line-height: 1.42;
-  color: #dce6f0;
-  margin: 0;
 }
 
 /* 5-Level Select Grid & Achievements Shelf */
 .nautical-panel--wide {
-  max-height: min(92vh, 690px);
+  max-height: 100%;
   overflow-y: auto;
 }
 
 .level-cards-grid--five {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 900px) {
+  .level-cards-grid--five {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .level-cards-grid--five {
+    grid-template-columns: 1fr;
+  }
 }
 
 .level-cards-grid--five .level-card {
