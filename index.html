@@ -350,139 +350,102 @@
           </div>
         </div>
 
-        <!-- Beginner-Friendly Interactive 11-Step Tutorial Coach Card -->
-        <div
-          id="hud-tutorial-guide"
-          class="hud-plaque hud-tutorial-guide is-hidden"
-          role="region"
-          aria-label="Interactive Beginner Tutorial"
-        >
-          <div class="tut-head">
-            <span id="tutorial-step-badge" class="tut-step-badge">Step 1 / 11</span>
-            <strong id="tutorial-step-title" class="tut-title">The Ocean Map &amp; Destination</strong>
-            <button id="btn-skip-tutorial" class="tut-skip-btn" type="button">
-              Skip Tutorial
-            </button>
+        <!-- Center Stage Overlay Container (Storm Bar, Tutorial Guide & Transient Toasts) -->
+        <div class="hud-center-stage">
+          <!-- Declination Storm Status & Alternative Route Navigation Bar -->
+          <div
+            id="hud-storm-bar"
+            class="hud-plaque hud-storm-bar is-clear"
+            role="region"
+            aria-label="Declination Storm & Sea Route Control"
+          >
+            <div id="hud-storm-badge" class="storm-status-group" role="status" aria-live="polite">
+              <span class="storm-beacon" aria-hidden="true"></span>
+              <span id="hud-storm-status-text" class="storm-status-text">Sea Lanes Clear</span>
+              <span id="hud-storm-intensity" class="storm-intensity-tag is-clear">CALM</span>
+            </div>
+
+            <div class="storm-route-controls" role="group" aria-label="Select Sea Route">
+              <button
+                id="btn-route-southern"
+                class="storm-route-btn is-selected"
+                type="button"
+                data-route-id="southern"
+                aria-label="Select South Route"
+              >
+                <span>South</span>
+                <span id="route-status-southern" class="route-pill-tag">ACTIVE</span>
+              </button>
+              <button
+                id="btn-route-northern"
+                class="storm-route-btn"
+                type="button"
+                data-route-id="northern"
+                aria-label="Select North Route"
+              >
+                <span>North</span>
+                <span id="route-status-northern" class="route-pill-tag">OPEN</span>
+              </button>
+            </div>
           </div>
-          <p id="tutorial-step-body" class="tut-body">
-            Your ship sails eastward from Port Calder toward Bellows Haven across charted lanes.
-          </p>
-          <div class="tut-footer">
-            <span id="tutorial-action-hint" class="tut-hint">
-              <span class="tut-arrow" aria-hidden="true">➜</span>
-              <span id="tutorial-hint-text">Look at the golden beacon on the right side of the chart.</span>
-            </span>
-            <div class="tut-nav-btns">
-              <button id="btn-tut-prev" class="tut-btn tut-btn--ghost" type="button">‹ Back</button>
-              <button id="btn-tut-next" class="tut-btn" type="button">Next ›</button>
+
+          <!-- Beginner-Friendly Interactive 11-Step Tutorial Coach Card -->
+          <div
+            id="hud-tutorial-guide"
+            class="hud-plaque hud-tutorial-guide is-hidden"
+            role="region"
+            aria-label="Interactive Beginner Tutorial"
+          >
+            <div class="tut-head">
+              <span id="tutorial-step-badge" class="tut-step-badge">Step 1 / 11</span>
+              <strong id="tutorial-step-title" class="tut-title">The Ocean Map &amp; Destination</strong>
+              <button id="btn-skip-tutorial" class="tut-skip-btn" type="button">
+                Skip Tutorial
+              </button>
+            </div>
+            <p id="tutorial-step-body" class="tut-body">
+              Your ship sails eastward from Port Calder toward Bellows Haven across charted lanes.
+            </p>
+            <div class="tut-footer">
+              <span id="tutorial-action-hint" class="tut-hint">
+                <span class="tut-arrow" aria-hidden="true">➜</span>
+                <span id="tutorial-hint-text">Look at the golden beacon on the right side of the chart.</span>
+              </span>
+              <div class="tut-nav-btns">
+                <button id="btn-tut-prev" class="tut-btn tut-btn--ghost" type="button">‹ Back</button>
+                <button id="btn-tut-next" class="tut-btn" type="button">Next ›</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Non-Blocking Transient Feedback Toasts -->
+          <div class="hud-toast-layer">
+            <div
+              id="hud-checkpoint-toast"
+              class="hud-plaque hud-checkpoint-toast is-hidden"
+              role="status"
+              aria-live="polite"
+            >
+              <span class="checkpoint-toast-beacon" aria-hidden="true">✦</span>
+              <div class="checkpoint-toast-body">
+                <span id="hud-checkpoint-eyebrow" class="hud-label">Checkpoint Reached</span>
+                <strong id="hud-checkpoint-title" class="checkpoint-toast-title">Calder Shoal (1/6)</strong>
+              </div>
+            </div>
+
+            <div
+              id="hud-pressure-toast"
+              class="hud-plaque hud-pressure-toast is-hidden"
+              role="status"
+              aria-live="polite"
+            >
+              <span id="hud-pressure-toast-icon" class="pressure-toast-icon" aria-hidden="true">◈</span>
+              <span id="hud-pressure-toast-text" class="pressure-toast-text">
+                Maximum Air Pressure Reached (100%)
+              </span>
             </div>
           </div>
         </div>
-
-        <!-- Declination Storm Status & Alternative Route Navigation Bar -->
-        <div
-          id="hud-storm-bar"
-          class="hud-plaque hud-storm-bar is-clear"
-          role="region"
-          aria-label="Declination Storm & Sea Route Control"
-        >
-          <div id="hud-storm-badge" class="storm-status-group" role="status" aria-live="polite">
-            <span class="storm-beacon" aria-hidden="true"></span>
-            <span id="hud-storm-status-text" class="storm-status-text">Sea Lanes Clear</span>
-            <span id="hud-storm-intensity" class="storm-intensity-tag is-clear">CALM</span>
-          </div>
-
-          <div class="storm-route-controls" role="group" aria-label="Select Sea Route">
-            <button
-              id="btn-route-southern"
-              class="storm-route-btn is-selected"
-              type="button"
-              data-route-id="southern"
-              aria-label="Select South Route"
-            >
-              <span>South</span>
-              <span id="route-status-southern" class="route-pill-tag">ACTIVE</span>
-            </button>
-            <button
-              id="btn-route-northern"
-              class="storm-route-btn"
-              type="button"
-              data-route-id="northern"
-              aria-label="Select North Route"
-            >
-              <span>North</span>
-              <span id="route-status-northern" class="route-pill-tag">OPEN</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Centralized Resource Management Summary Console (Top-Right Bay) -->
-        <aside
-          id="hud-resource-panel"
-          class="hud-plaque hud-resource-panel"
-          aria-label="Resource Management Summary"
-        >
-          <header class="res-header">
-            <span class="hud-label">Resource Summary</span>
-            <span id="res-status-badge" class="res-status-badge is-nominal" role="status" aria-live="polite">
-              NOMINAL
-            </span>
-          </header>
-
-          <div class="res-metrics">
-            <div id="res-row-compressed" class="res-metric-row" data-resource="compressedAir">
-              <div class="res-metric-top">
-                <span class="res-metric-name">Comp. Air</span>
-                <span class="res-metric-vals">
-                  <strong id="res-avail-compressed" class="res-avail-num">40%</strong>
-                  <span id="res-used-compressed" class="res-used-num">-0</span>
-                </span>
-              </div>
-              <div class="res-mini-track" aria-hidden="true">
-                <div id="res-bar-compressed" class="res-mini-fill res-mini-fill--air" style="width: 40%;"></div>
-              </div>
-            </div>
-
-            <div id="res-row-stored" class="res-metric-row" data-resource="storedAir">
-              <div class="res-metric-top">
-                <span class="res-metric-name">Stored Air</span>
-                <span class="res-metric-vals">
-                  <strong id="res-avail-stored" class="res-avail-num">0/200</strong>
-                  <span id="res-used-stored" class="res-used-num">-0</span>
-                </span>
-              </div>
-              <div class="res-mini-track" aria-hidden="true">
-                <div id="res-bar-stored" class="res-mini-fill res-mini-fill--stored" style="width: 0%;"></div>
-              </div>
-            </div>
-
-            <div id="res-row-energy" class="res-metric-row" data-resource="energy">
-              <div class="res-metric-top">
-                <span class="res-metric-name">Mach. Energy</span>
-                <span class="res-metric-vals">
-                  <strong id="res-avail-energy" class="res-avail-num">85/100</strong>
-                  <span id="res-used-energy" class="res-used-num">-0</span>
-                </span>
-              </div>
-              <div class="res-mini-track" aria-hidden="true">
-                <div id="res-bar-energy" class="res-mini-fill res-mini-fill--energy" style="width: 85%;"></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="res-hearths-section">
-            <span class="res-sub-label">Hearths Usage (Air · Stokes)</span>
-            <div class="res-hearths-grid">
-              <span id="res-hearth-aft" class="res-hearth-pill">I: 0u (0)</span>
-              <span id="res-hearth-core" class="res-hearth-pill">II: 0u (0)</span>
-              <span id="res-hearth-bow" class="res-hearth-pill">III: 0u (0)</span>
-            </div>
-          </div>
-
-          <div id="res-warning-banner" class="res-warning-banner is-nominal" role="status" aria-live="polite">
-            <span id="res-warning-text">Pump: -6E · Fill: -2E · Stoke: -12Air/-2E</span>
-          </div>
-        </aside>
 
         <!-- Bottom-Center Instrument Console: Air Pressure & Forge Temperature -->
         <div class="hud-bottom-dock">
@@ -560,12 +523,14 @@
           </div>
         </div>
 
-        <!-- 2D Linked Hearths Furnace Array & Combined Dashboard (Top-Left Deck) -->
-        <section
-          id="forge-furnace"
-          class="hud-plaque forge-furnace"
-          aria-label="Multiple Linked Hearths System"
-        >
+        <!-- Left HUD Dock Column: Linked Hearths (Top) + Compass Binnacle (Bottom) -->
+        <div class="hud-left-rail">
+          <!-- 2D Linked Hearths Furnace Array & Combined Dashboard -->
+          <section
+            id="forge-furnace"
+            class="hud-plaque forge-furnace"
+            aria-label="Multiple Linked Hearths System"
+          >
           <header class="forge-header">
             <span class="hud-label">Linked Hearths</span>
             <span id="hearths-ambient-badge" class="hearths-ambient-chip is-expansion" title="Ambient Thermal Drift">
@@ -841,36 +806,80 @@
             </div>
           </div>
         </section>
-
-        <!-- Checkpoint Reached Visual Banner -->
-        <div
-          id="hud-checkpoint-toast"
-          class="hud-plaque hud-checkpoint-toast is-hidden"
-          role="status"
-          aria-live="polite"
-        >
-          <span class="checkpoint-toast-beacon" aria-hidden="true">✦</span>
-          <div class="checkpoint-toast-body">
-            <span id="hud-checkpoint-eyebrow" class="hud-label">Checkpoint Reached</span>
-            <strong id="hud-checkpoint-title" class="checkpoint-toast-title">Calder Shoal (1/6)</strong>
-          </div>
         </div>
 
-        <!-- Air Pressure Status Message Banner (Max / Low Pressure Alert) -->
-        <div
-          id="hud-pressure-toast"
-          class="hud-plaque hud-pressure-toast is-hidden"
-          role="status"
-          aria-live="polite"
-        >
-          <span id="hud-pressure-toast-icon" class="pressure-toast-icon" aria-hidden="true">◈</span>
-          <span id="hud-pressure-toast-text" class="pressure-toast-text">
-            Maximum Air Pressure Reached (100%)
-          </span>
-        </div>
+        <!-- Right HUD Dock Column: Resource Summary (Top) + Air Bladders & Bellows Rig (Bottom) -->
+        <div class="hud-right-rail">
+          <!-- Centralized Resource Management Summary Console -->
+          <aside
+            id="hud-resource-panel"
+            class="hud-plaque hud-resource-panel"
+            aria-label="Resource Management Summary"
+          >
+            <header class="res-header">
+              <span class="hud-label">Resource Summary</span>
+              <span id="res-status-badge" class="res-status-badge is-nominal" role="status" aria-live="polite">
+                NOMINAL
+              </span>
+            </header>
 
-        <!-- Right Engine Deck: Air Bladder Storage Rack + Bellows Rig -->
-        <div class="engine-deck-right">
+            <div class="res-metrics">
+              <div id="res-row-compressed" class="res-metric-row" data-resource="compressedAir">
+                <div class="res-metric-top">
+                  <span class="res-metric-name">Comp. Air</span>
+                  <span class="res-metric-vals">
+                    <strong id="res-avail-compressed" class="res-avail-num">40%</strong>
+                    <span id="res-used-compressed" class="res-used-num">-0</span>
+                  </span>
+                </div>
+                <div class="res-mini-track" aria-hidden="true">
+                  <div id="res-bar-compressed" class="res-mini-fill res-mini-fill--air" style="width: 40%;"></div>
+                </div>
+              </div>
+
+              <div id="res-row-stored" class="res-metric-row" data-resource="storedAir">
+                <div class="res-metric-top">
+                  <span class="res-metric-name">Stored Air</span>
+                  <span class="res-metric-vals">
+                    <strong id="res-avail-stored" class="res-avail-num">0/200</strong>
+                    <span id="res-used-stored" class="res-used-num">-0</span>
+                  </span>
+                </div>
+                <div class="res-mini-track" aria-hidden="true">
+                  <div id="res-bar-stored" class="res-mini-fill res-mini-fill--stored" style="width: 0%;"></div>
+                </div>
+              </div>
+
+              <div id="res-row-energy" class="res-metric-row" data-resource="energy">
+                <div class="res-metric-top">
+                  <span class="res-metric-name">Mach. Energy</span>
+                  <span class="res-metric-vals">
+                    <strong id="res-avail-energy" class="res-avail-num">85/100</strong>
+                    <span id="res-used-energy" class="res-used-num">-0</span>
+                  </span>
+                </div>
+                <div class="res-mini-track" aria-hidden="true">
+                  <div id="res-bar-energy" class="res-mini-fill res-mini-fill--energy" style="width: 85%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="res-hearths-section">
+              <span class="res-sub-label">Hearths Usage (Air · Stokes)</span>
+              <div class="res-hearths-grid">
+                <span id="res-hearth-aft" class="res-hearth-pill">I: 0u (0)</span>
+                <span id="res-hearth-core" class="res-hearth-pill">II: 0u (0)</span>
+                <span id="res-hearth-bow" class="res-hearth-pill">III: 0u (0)</span>
+              </div>
+            </div>
+
+            <div id="res-warning-banner" class="res-warning-banner is-nominal" role="status" aria-live="polite">
+              <span id="res-warning-text">Pump: -6E · Fill: -2E · Stoke: -12Air/-2E</span>
+            </div>
+          </aside>
+
+          <!-- Right Engine Deck: Air Bladder Storage Rack + Bellows Rig -->
+          <div class="engine-deck-right">
           <!-- Air Bladder Storage System -->
           <section
             id="air-bladders"
@@ -1077,6 +1086,7 @@
             </button>
           </div>
         </section>
+        </div>
         </div>
       </aside>
 

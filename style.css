@@ -202,8 +202,8 @@ body {
   transform: scale(1);
   transition:
     opacity var(--transition-overlay),
-    visibility var(--transition-overlay),
-    transform var(--transition-overlay);
+    transform var(--transition-overlay),
+    visibility 0s linear 0s;
 }
 
 .main-menu.is-hidden {
@@ -211,6 +211,10 @@ body {
   visibility: hidden;
   pointer-events: none;
   transform: scale(0.985);
+  transition:
+    opacity var(--transition-overlay),
+    transform var(--transition-overlay),
+    visibility 0s linear 280ms;
 }
 
 /* Quick Sound Button (Top-Right inside Menu) */
@@ -1073,6 +1077,11 @@ body {
   position: absolute;
   inset: 0;
   z-index: 14;
+  display: grid;
+  grid-template-columns: clamp(232px, 21vw, 295px) minmax(240px, 1fr) clamp(186px, 17vw, 224px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: clamp(6px, 1vh, 14px) clamp(10px, 1.3vw, 20px);
+  gap: clamp(6px, 0.85vh, 10px) clamp(8px, 1vw, 14px);
   pointer-events: none;
   opacity: 1;
   visibility: visible;
@@ -1091,6 +1100,60 @@ body {
     opacity var(--transition-overlay),
     transform var(--transition-overlay),
     visibility 0s linear 280ms;
+}
+
+.hud-left-rail,
+.hud-right-rail {
+  grid-row: 2 / 4;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: clamp(6px, 0.9vh, 10px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.hud-left-rail {
+  grid-column: 1;
+}
+
+.hud-right-rail {
+  grid-column: 3;
+}
+
+.hud-left-rail::-webkit-scrollbar,
+.hud-right-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.hud-center-stage {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hud-toast-layer {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
 }
 
 /* Shared Nautical Brass & Navy Plaque */
@@ -1128,16 +1191,17 @@ body {
   right: 5px;
 }
 
-/* Top HUD Perimeter Bar */
+/* HUD Top Bar non-blocking wrapper */
 .hud-top-bar {
-  position: absolute;
-  top: clamp(6px, 1.2vh, 14px);
-  left: clamp(10px, 1.4vw, 22px);
-  right: clamp(10px, 1.4vw, 22px);
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: auto minmax(150px, 1fr) auto;
+  grid-template-columns: auto minmax(140px, 1fr) auto;
   align-items: center;
-  gap: clamp(6px, 0.75vw, 14px);
+  gap: clamp(6px, 0.7vw, 12px);
+  pointer-events: none;
+  z-index: 16;
 }
 
 .hud-group {
@@ -1403,14 +1467,16 @@ body {
 
 /* Bottom Instrument Console (Air Pressure & Forge Temperature) */
 .hud-bottom-dock {
-  position: absolute;
-  left: 50%;
-  bottom: clamp(12px, 2vh, 20px);
-  transform: translateX(-50%);
-  width: min(560px, 48%);
+  grid-column: 2;
+  grid-row: 3;
+  align-self: end;
+  justify-self: center;
+  width: min(490px, 100%);
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: clamp(10px, 1.4vw, 16px);
+  gap: clamp(6px, 0.9vw, 12px);
+  pointer-events: none;
+  z-index: 15;
 }
 
 .hud-gauge-card {
@@ -1648,15 +1714,13 @@ body {
    ========================================================================== */
 
 .forge-furnace {
-  position: absolute;
-  left: clamp(16px, 2vw, 26px);
-  top: clamp(68px, 10vh, 84px);
-  z-index: 15;
-  width: clamp(296px, 25.5vw, 354px);
-  padding: clamp(7px, 1vh, 10px) clamp(9px, 1vw, 12px);
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+  padding: clamp(5px, 0.8vh, 8px) clamp(7px, 0.85vw, 10px);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   transition:
     border-color var(--transition-ui),
     box-shadow var(--transition-ui);
@@ -2100,22 +2164,21 @@ body {
    ========================================================================== */
 
 .compass-nav {
-  position: absolute;
-  left: clamp(16px, 2.2vw, 28px);
-  bottom: clamp(12px, 2vh, 20px);
-  z-index: 15;
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 5px;
   pointer-events: none;
 }
 
 .compass-dial-btn {
   pointer-events: auto;
   position: relative;
-  width: clamp(134px, 12.5vw, 174px);
-  height: clamp(134px, 12.5vw, 174px);
+  width: clamp(104px, 9.5vw, 144px);
+  height: clamp(104px, 9.5vw, 144px);
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -2280,14 +2343,12 @@ body {
 
 /* Checkpoint Reached Banner */
 .hud-checkpoint-toast {
-  position: absolute;
-  top: clamp(112px, 16vh, 134px);
-  left: 50%;
-  transform: translate(-50%, 0) scale(1);
+  position: relative;
+  transform: translateY(0) scale(1);
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 18px;
+  padding: 7px 14px;
   border-color: rgba(86, 194, 196, 0.72);
   box-shadow:
     0 12px 28px rgba(1, 7, 15, 0.72),
@@ -2302,9 +2363,7 @@ body {
 }
 
 .hud-checkpoint-toast.is-hidden {
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-50%, -8px) scale(0.97);
+  display: none;
 }
 
 .checkpoint-toast-beacon {
@@ -2328,14 +2387,12 @@ body {
 
 /* Air Pressure Status Toast */
 .hud-pressure-toast {
-  position: absolute;
-  bottom: clamp(78px, 12vh, 98px);
-  left: 50%;
-  transform: translate(-50%, 0) scale(1);
+  position: relative;
+  transform: translateY(0) scale(1);
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 16px;
+  padding: 6px 14px;
   border-color: rgba(126, 227, 234, 0.72);
   box-shadow:
     0 10px 24px rgba(1, 7, 15, 0.7),
@@ -2350,9 +2407,7 @@ body {
 }
 
 .hud-pressure-toast.is-hidden {
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-50%, 8px) scale(0.97);
+  display: none;
 }
 
 .pressure-toast-icon {
@@ -2373,11 +2428,9 @@ body {
    ========================================================================== */
 
 .engine-deck-right {
-  position: absolute;
-  right: clamp(16px, 2.2vw, 28px);
-  bottom: clamp(12px, 2vh, 20px);
-  z-index: 15;
-  width: clamp(194px, 16.2vw, 236px);
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -2717,6 +2770,7 @@ body {
   display: block;
   width: 100%;
   height: auto;
+  max-height: clamp(46px, 7.2vh, 80px);
   overflow: visible;
 }
 
@@ -2808,17 +2862,18 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: clamp(7px, 1.05vh, 10px) 12px;
+  gap: 5px;
+  padding: clamp(5px, 0.85vh, 8px) 8px;
   border-radius: 7px;
   border: 1px solid rgba(240, 207, 139, 0.62);
   background: linear-gradient(180deg, #9d712f 0%, #6d4b1b 100%);
   color: #fff9ee;
   font-family: var(--font-display);
-  font-size: clamp(0.72rem, 0.88vw, 0.82rem);
+  font-size: clamp(0.6rem, 0.72vw, 0.76rem);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow:
     0 6px 14px rgba(1, 7, 15, 0.52),
@@ -2881,30 +2936,17 @@ body {
     display: none;
   }
 
-  .hud-bottom-dock {
-    width: min(460px, 43%);
-  }
-
-  .compass-nav {
-    bottom: 8px;
-    left: 12px;
-    gap: 4px;
-  }
-
   .compass-dial-btn {
-    width: 112px;
-    height: 112px;
+    width: 104px;
+    height: 104px;
   }
 
   .compass-readout {
     width: 152px;
-    padding: 5px 9px;
+    padding: 4px 8px;
   }
 
   .hud-resource-panel {
-    top: 66px;
-    right: 12px;
-    width: 184px;
     padding: 5px 7px;
     gap: 3px;
   }
@@ -2917,16 +2959,9 @@ body {
     padding: 2px 5px;
   }
 
-  .engine-deck-right {
-    bottom: 8px;
-    right: 12px;
-    width: 184px;
-  }
-
   .bellows-rig {
-    width: 100%;
     padding: 5px 8px;
-    gap: 4px;
+    gap: 3px;
   }
 
   .air-bladders {
@@ -2935,14 +2970,11 @@ body {
   }
 
   .bladder-chamber {
-    height: 36px;
+    height: 32px;
   }
 
   .forge-furnace {
-    top: 64px;
-    left: 12px;
-    width: 274px;
-    padding: 5px 7px;
+    padding: 4px 6px;
     gap: 3px;
   }
 
@@ -2954,16 +2986,91 @@ body {
 
 @media (max-width: 1180px) {
   .hud-top-bar {
-    grid-template-columns: auto minmax(140px, 1fr) auto;
-    gap: 6px;
+    grid-template-columns: auto minmax(120px, 1fr) auto;
+    gap: 5px;
   }
 
   .hud-energy-card {
-    min-width: 116px;
+    min-width: 110px;
+  }
+}
+
+@media (max-height: 660px), (max-width: 1100px) {
+  .game-hud {
+    padding: 5px 8px;
+    gap: 4px 8px;
   }
 
-  .hud-bottom-dock {
-    width: min(440px, 42%);
+  .hud-left-rail,
+  .hud-right-rail {
+    gap: 4px;
+  }
+
+  .hud-resource-panel {
+    padding: 4px 6px;
+    gap: 2px;
+  }
+
+  .res-metrics {
+    gap: 2px;
+  }
+
+  .res-metric-row {
+    padding: 1px 5px;
+    gap: 1px;
+  }
+
+  .air-bladders {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+
+  .bladder-unit {
+    padding: 4px 5px;
+    gap: 2px;
+  }
+
+  .bladder-cap {
+    height: 4px;
+  }
+
+  .bladder-chamber {
+    height: 25px;
+  }
+
+  .bladder-fill-btn {
+    padding: 2px 5px;
+  }
+
+  .bellows-rig {
+    padding: 4px 7px;
+    gap: 3px;
+  }
+
+  .bellows-stage {
+    padding: 2px 4px;
+  }
+
+  .bellows-svg {
+    max-height: 38px;
+  }
+
+  .bellows-controls {
+    gap: 3px;
+  }
+
+  .bellows-counter-row {
+    padding: 0 4px;
+  }
+
+  .bellows-operate-btn {
+    padding: 4px 6px;
+    font-size: 0.64rem;
+  }
+
+  .compass-dial-btn {
+    width: 96px;
+    height: 96px;
   }
 }
 
@@ -3275,18 +3382,16 @@ body {
    ========================================================================== */
 
 .hud-storm-bar {
-  position: absolute;
-  top: clamp(83px, 11.6vh, 102px);
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
   border-radius: 10px;
   pointer-events: auto;
-  max-width: min(500px, 46vw);
-  z-index: 4;
+  max-width: 100%;
+  flex-shrink: 0;
+  z-index: 15;
   transition:
     border-color var(--transition-ui),
     box-shadow var(--transition-ui),
@@ -3584,11 +3689,10 @@ body {
 }
 
 .hud-resource-panel {
-  position: absolute;
-  top: clamp(83px, 11.6vh, 104px);
-  right: clamp(16px, 2.2vw, 28px);
-  width: clamp(194px, 16.2vw, 236px);
-  padding: clamp(5px, 0.7vh, 8px) clamp(8px, 0.9vw, 10px);
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+  padding: clamp(5px, 0.7vh, 8px) clamp(7px, 0.8vw, 10px);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -4470,12 +4574,10 @@ body {
 
 /* Interactive 11-Step Guided Tutorial Overlay */
 .hud-tutorial-guide {
-  position: absolute;
-  top: clamp(130px, 19vh, 148px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: clamp(290px, 34vw, 410px);
-  padding: 10px 13px;
+  position: relative;
+  width: min(100%, 420px);
+  flex-shrink: 0;
+  padding: 8px 11px;
   border-radius: 10px;
   border: 1px solid rgba(240, 207, 139, 0.72);
   background: linear-gradient(165deg, rgba(9, 28, 52, 0.95) 0%, rgba(5, 17, 33, 0.96) 100%);
@@ -4484,14 +4586,19 @@ body {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   animation: panel-float-in 260ms ease-out both;
 }
 
-.game-hud.is-level-1 .hud-tutorial-guide,
-.game-hud.is-level-2 .hud-tutorial-guide,
-.game-hud.is-level-3 .hud-tutorial-guide {
-  top: clamp(72px, 10.2vh, 90px);
+.hud-tutorial-guide.is-hidden,
+#btn-continue.is-hidden {
+  display: none !important;
+}
+
+.is-btn-clicked {
+  transform: scale(0.95) !important;
+  box-shadow: 0 0 14px rgba(126, 227, 234, 0.55) !important;
+  transition: transform 90ms ease-out, box-shadow 140ms ease-out !important;
 }
 
 .tut-head,

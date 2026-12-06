@@ -497,26 +497,26 @@
       this.islands = this.createIslands();
       this.currents = this.createOceanCurrents();
 
-      // Primary navigation route from Port Calder (west) to Bellows Haven (east)
+      // Primary navigation route from Port Calder (west) to Bellows Haven (east) — placed strictly inside the HUD-free central sea zone
       this.primaryRoute = [
-        { x: 186, y: 318, name: "Port Calder" },
-        { x: 295, y: 410, name: "Calder Shoal" },
-        { x: 430, y: 505, name: "Gale Sound" },
-        { x: 640, y: 575, name: "Meridian Buoy" },
-        { x: 855, y: 485, name: "Azure Channel" },
-        { x: 965, y: 345, name: "Siren Pass" },
-        { x: 1096, y: 224, name: "Bellows Haven" },
+        { x: 375, y: 405, name: "Port Calder" },
+        { x: 465, y: 472, name: "Calder Shoal" },
+        { x: 575, y: 508, name: "Gale Sound" },
+        { x: 700, y: 508, name: "Meridian Buoy" },
+        { x: 825, y: 445, name: "Azure Channel" },
+        { x: 878, y: 392, name: "Siren Pass" },
+        { x: 910, y: 345, name: "Bellows Haven" },
       ];
 
       // Secondary northern alternative route connecting Port Calder to Bellows Haven
       this.secondaryRoute = [
-        { x: 186, y: 318, name: "Port Calder" },
-        { x: 255, y: 215, name: "North Reef" },
-        { x: 410, y: 125, name: "Tradewind Passage" },
-        { x: 645, y: 100, name: "Highcrown Strait" },
-        { x: 880, y: 128, name: "Bastion Bank" },
-        { x: 1030, y: 175, name: "Lantern Reach" },
-        { x: 1096, y: 224, name: "Bellows Haven" },
+        { x: 375, y: 405, name: "Port Calder" },
+        { x: 435, y: 270, name: "North Reef" },
+        { x: 545, y: 205, name: "Tradewind Passage" },
+        { x: 675, y: 195, name: "Highcrown Strait" },
+        { x: 800, y: 230, name: "Bastion Bank" },
+        { x: 868, y: 288, name: "Lantern Reach" },
+        { x: 910, y: 345, name: "Bellows Haven" },
       ];
 
       this.channelRadius = 40;
@@ -559,10 +559,10 @@
       this.specialBeacon = null;
 
       this.compassCenter = { x: 158, y: 558, radius: 82 };
-      this.playerPos = { x: 186, y: 318 };
-      this.playerHeading = Math.atan2(1096 - 186, -(224 - 318));
+      this.playerPos = { x: 375, y: 405 };
+      this.playerHeading = Math.atan2(910 - 375, -(345 - 405));
       this.playerSpeedRatio = 0;
-      this.destination = { x: 1096, y: 224, label: "DESTINATION" };
+      this.destination = { x: 910, y: 345, label: "BELLOWS HAVEN" };
       this.showCornerRose = true;
       this.sightlinePulse = 0;
       this.staticChartCanvas = this.buildStaticChartLayer();
@@ -818,20 +818,20 @@
         },
         {
           name: "Port Calder",
-          labelPos: { x: 160, y: 356 },
+          labelPos: { x: 324, y: 428 },
           hasHills: true,
           points: [
-            [74, 282], [134, 254], [202, 268], [234, 312],
-            [212, 356], [150, 372], [90, 352], [62, 318],
+            [274, 370], [316, 350], [356, 366], [372, 400],
+            [350, 434], [306, 442], [272, 422], [264, 392],
           ],
         },
         {
           name: "Bellows Haven",
-          labelPos: { x: 1114, y: 170 },
+          labelPos: { x: 946, y: 294 },
           hasHills: true,
           points: [
-            [1018, 156], [1072, 112], [1148, 108], [1206, 146],
-            [1222, 206], [1188, 258], [1124, 272], [1054, 248], [1014, 204],
+            [892, 306], [938, 278], [990, 286], [1012, 324],
+            [992, 366], [946, 374], [904, 356], [886, 328],
           ],
         },
         {
@@ -839,7 +839,7 @@
           labelPos: null,
           hasHills: false,
           points: [
-            [952, 266], [984, 254], [1006, 278], [986, 304], [954, 294],
+            [842, 388], [870, 376], [892, 396], [874, 418], [844, 410],
           ],
         },
         {
@@ -921,7 +921,7 @@
       }
       this.drawNavigationRoute(this.primaryRoute, t, false, "southern");
       this.drawBearingSightline(t);
-      this.drawOriginPortMarker();
+      this.drawOriginPortMarker(t);
       this.drawCheckpoints(t);
       this.drawDeclinationStorms(t);
       this.drawDestinationMarker(t);
@@ -1433,20 +1433,20 @@
       ctx.lineDashOffset = isBlocked ? 0 : isSelected ? -t * 22 : -t * 12;
 
       if (isBlocked) {
-        ctx.strokeStyle = "rgba(255, 102, 78, 0.72)";
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = "rgba(255, 102, 78, 0.78)";
+        ctx.lineWidth = 2.6;
       } else if (isSelected) {
-        ctx.strokeStyle = "rgba(240, 207, 139, 0.8)";
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = "rgba(246, 214, 146, 0.9)";
+        ctx.lineWidth = 2.8;
       } else if (anyBlocked) {
         // Highlight clear alternative route when the other route is storm-blocked
-        ctx.strokeStyle = "rgba(114, 224, 180, 0.78)";
-        ctx.lineWidth = 2.1;
+        ctx.strokeStyle = "rgba(114, 224, 180, 0.85)";
+        ctx.lineWidth = 2.3;
       } else {
         ctx.strokeStyle = isSecondary
-          ? "rgba(99, 197, 218, 0.42)"
-          : "rgba(234, 215, 180, 0.56)";
-        ctx.lineWidth = 1.6;
+          ? "rgba(99, 197, 218, 0.48)"
+          : "rgba(234, 215, 180, 0.72)";
+        ctx.lineWidth = 2.0;
       }
 
       ctx.beginPath();
@@ -1687,24 +1687,65 @@
       });
     }
 
-    drawOriginPortMarker() {
+    drawOriginPortMarker(t = 0) {
       const origin = this.primaryRoute[0];
+      if (!origin) return;
       const ctx = this.ctx;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
       ctx.save();
       ctx.translate(origin.x, origin.y);
 
+      // Emerald-seafoam start beacon glow so Start Point stands out distinctly
+      const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+      halo.addColorStop(0, "rgba(90, 212, 157, 0.52)");
+      halo.addColorStop(1, "rgba(90, 212, 157, 0)");
+      ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(0, 0, 7, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(13, 44, 74, 0.92)";
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "rgba(234, 215, 180, 0.88)";
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 12 + pulse * 3, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(110, 242, 190, ${0.42 + pulse * 0.25})`;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
-      ctx.fillStyle = "#56c2c4";
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(10, 46, 44, 0.94)";
       ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "#76f2be";
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#a4ffdb";
+      ctx.fill();
+
+      // Clear START · PORT CALDER badge pill below-left of origin marker
+      const label = `START · ${(origin.name || "PORT CALDER").toUpperCase()}`;
+      ctx.font = '700 9.5px "Segoe UI", sans-serif';
+      const tagW = Math.max(106, ctx.measureText(label).width + 14);
+      const tagH = 19;
+      const tagX = -tagW * 0.32;
+      const tagY = 17;
+      ctx.fillStyle = "rgba(8, 38, 36, 0.94)";
+      ctx.strokeStyle = "rgba(118, 242, 190, 0.92)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(tagX, tagY, tagW, tagH, 4);
+      } else {
+        ctx.rect(tagX, tagY, tagW, tagH);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#b8ffe2";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, tagX + tagW * 0.5, tagY + tagH * 0.5 + 0.5);
 
       ctx.restore();
     }
@@ -1720,30 +1761,30 @@
       // Expanding beacon ripple
       ctx.beginPath();
       ctx.arc(0, 0, 12 + pulse * 26, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(86, 194, 196, ${(1 - pulse) * 0.55})`;
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = `rgba(255, 204, 108, ${(1 - pulse) * 0.65})`;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       // Warm parchment halo
-      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
-      glow.addColorStop(0, "rgba(240, 207, 139, 0.48)");
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+      glow.addColorStop(0, "rgba(255, 196, 88, 0.58)");
       glow.addColorStop(1, "rgba(240, 207, 139, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
       ctx.fill();
 
       // Cartographer's X-marks-the-spot + ring
       ctx.beginPath();
-      ctx.arc(0, 0, 12, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(10, 30, 52, 0.85)";
+      ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(38, 18, 12, 0.92)";
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#f0cf8b";
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = "#ffd98e";
       ctx.stroke();
 
-      ctx.strokeStyle = "#e37b42";
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = "#ff8547";
+      ctx.lineWidth = 2.8;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(-6, -6);
@@ -1752,37 +1793,30 @@
       ctx.lineTo(-6, 6);
       ctx.stroke();
 
-      // Antique parchment destination tag
-      const tagW = 96;
+      // Clear DESTINATION badge pill
+      const badgeLabel = `DEST · ${label}`;
+      ctx.font = '700 9.5px "Segoe UI", sans-serif';
+      const tagW = Math.max(112, ctx.measureText(badgeLabel).width + 14);
       const tagH = 20;
-      const tagX = -tagW / 2;
-      const tagY = 20;
+      const tagX = -tagW * 0.6;
+      const tagY = 18;
       const tagR = 4;
-      ctx.fillStyle = "rgba(18, 43, 70, 0.9)";
-      ctx.strokeStyle = "rgba(234, 215, 180, 0.72)";
-      ctx.lineWidth = 1.1;
+      ctx.fillStyle = "rgba(42, 22, 12, 0.94)";
+      ctx.strokeStyle = "rgba(255, 214, 120, 0.92)";
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       if (typeof ctx.roundRect === "function") {
         ctx.roundRect(tagX, tagY, tagW, tagH, tagR);
       } else {
-        ctx.moveTo(tagX + tagR, tagY);
-        ctx.lineTo(tagX + tagW - tagR, tagY);
-        ctx.quadraticCurveTo(tagX + tagW, tagY, tagX + tagW, tagY + tagR);
-        ctx.lineTo(tagX + tagW, tagY + tagH - tagR);
-        ctx.quadraticCurveTo(tagX + tagW, tagY + tagH, tagX + tagW - tagR, tagY + tagH);
-        ctx.lineTo(tagX + tagR, tagY + tagH);
-        ctx.quadraticCurveTo(tagX, tagY + tagH, tagX, tagY + tagH - tagR);
-        ctx.lineTo(tagX, tagY + tagR);
-        ctx.quadraticCurveTo(tagX, tagY, tagX + tagR, tagY);
+        ctx.rect(tagX, tagY, tagW, tagH);
       }
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#f2e4c6";
-      ctx.font = '700 9.5px Georgia, "Palatino Linotype", serif';
+      ctx.fillStyle = "#ffe8ad";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, 0, tagY + tagH * 0.5 + 0.5);
+      ctx.fillText(badgeLabel, tagX + tagW * 0.5, tagY + tagH * 0.5 + 0.5);
 
       ctx.restore();
     }
@@ -2412,8 +2446,8 @@
         stormAlertText: document.getElementById("compass-storm-alert-text"),
       };
 
-      this.playerPos = { x: 186, y: 318 };
-      this.destination = { x: 1096, y: 224, name: "Bellows Haven" };
+      this.playerPos = { x: 375, y: 405 };
+      this.destination = { x: 910, y: 345, name: "Bellows Haven" };
 
       this.targetAngle = this.computeAzimuth(this.playerPos, this.destination);
       this.currentAngle = this.targetAngle;
@@ -4150,36 +4184,36 @@
           id: "storm-gale-sound",
           zone: "Gale Sound",
           routeId: "southern",
-          x: 520,
-          y: 535,
-          radius: 66,
+          x: 565,
+          y: 498,
+          radius: 60,
           intensity: "Moderate",
         },
         {
           id: "storm-highcrown",
           zone: "Highcrown Strait",
           routeId: "northern",
-          x: 645,
-          y: 106,
-          radius: 62,
+          x: 675,
+          y: 190,
+          radius: 56,
           intensity: "Mild",
         },
         {
           id: "storm-azure-channel",
           zone: "Azure Channel",
           routeId: "southern",
-          x: 840,
-          y: 470,
-          radius: 74,
+          x: 825,
+          y: 440,
+          radius: 64,
           intensity: "Severe",
         },
         {
           id: "storm-bastion-bank",
           zone: "Bastion Bank",
           routeId: "northern",
-          x: 878,
-          y: 132,
-          radius: 68,
+          x: 810,
+          y: 208,
+          radius: 58,
           intensity: "Severe",
         },
       ];
@@ -5389,51 +5423,51 @@
       maxConcurrentStorms: 2,
       stormCalmDuration: 2.2,
       specialCalibrationRequired: true,
-      specialBeacon: { x: 645, y: 310, radius: 44, name: "Tempest Crown Beacon" },
+      specialBeacon: { x: 645, y: 335, radius: 44, name: "Tempest Crown Beacon" },
       customRoutes: {
         southern: [
-          { x: 186, y: 318, name: "Port Calder" },
-          { x: 315, y: 455, name: "Obsidian Strait" },
-          { x: 485, y: 545, name: "Sunken Meridian" },
-          { x: 645, y: 310, name: "Tempest Crown" },
-          { x: 845, y: 495, name: "Beacon Sound" },
-          { x: 990, y: 350, name: "Citadel Approach" },
-          { x: 1110, y: 215, name: "Bellows Citadel" },
+          { x: 375, y: 405, name: "Port Calder" },
+          { x: 465, y: 478, name: "Obsidian Strait" },
+          { x: 565, y: 508, name: "Sunken Meridian" },
+          { x: 645, y: 335, name: "Tempest Crown" },
+          { x: 785, y: 470, name: "Beacon Sound" },
+          { x: 872, y: 405, name: "Citadel Approach" },
+          { x: 910, y: 345, name: "Bellows Citadel" },
         ],
         northern: [
-          { x: 186, y: 318, name: "Port Calder" },
-          { x: 270, y: 185, name: "Frostwake Cay" },
-          { x: 455, y: 115, name: "Polar Drift" },
-          { x: 645, y: 310, name: "Tempest Crown" },
-          { x: 840, y: 120, name: "Starlight Narrows" },
-          { x: 1015, y: 155, name: "Crown Shoal" },
-          { x: 1110, y: 215, name: "Bellows Citadel" },
+          { x: 375, y: 405, name: "Port Calder" },
+          { x: 435, y: 265, name: "Frostwake Cay" },
+          { x: 545, y: 205, name: "Polar Drift" },
+          { x: 645, y: 335, name: "Tempest Crown" },
+          { x: 765, y: 218, name: "Starlight Narrows" },
+          { x: 858, y: 278, name: "Crown Shoal" },
+          { x: 910, y: 345, name: "Bellows Citadel" },
         ],
       },
       customIslands: [
         {
           name: "Port Calder",
-          labelPos: { x: 154, y: 356 },
+          labelPos: { x: 324, y: 428 },
           hasHills: true,
-          points: [[72, 282], [134, 254], [202, 268], [234, 312], [212, 356], [150, 372], [88, 352]],
+          points: [[274, 370], [316, 350], [356, 366], [372, 400], [350, 434], [306, 442], [272, 422]],
         },
         {
           name: "Tempest Spire",
-          labelPos: { x: 645, y: 392 },
+          labelPos: { x: 645, y: 412 },
           hasHills: true,
-          points: [[612, 360], [648, 344], [682, 366], [670, 396], [622, 396]],
+          points: [[614, 380], [648, 364], [682, 386], [670, 414], [622, 414]],
         },
         {
           name: "Obsidian Atoll",
-          labelPos: { x: 398, y: 605 },
+          labelPos: { x: 465, y: 545 },
           hasHills: false,
-          points: [[364, 570], [414, 558], [442, 588], [412, 616], [368, 598]],
+          points: [[432, 515], [478, 505], [504, 532], [476, 558], [434, 540]],
         },
         {
           name: "Bellows Citadel",
-          labelPos: { x: 1122, y: 162 },
+          labelPos: { x: 948, y: 294 },
           hasHills: true,
-          points: [[1030, 146], [1088, 102], [1166, 102], [1220, 144], [1232, 202], [1192, 252], [1124, 264], [1052, 236]],
+          points: [[894, 306], [940, 278], [990, 286], [1012, 324], [990, 366], [944, 374], [904, 354]],
         },
       ],
       southernWaypoints: null,
@@ -5472,6 +5506,7 @@
       this.active = false;
       this.currentStep = 0;
       this.focusedEl = null;
+      this.stepBaseline = { x: 375, y: 405, pumps: 0, stored: 0, storedAir: 0 };
 
       this.steps = [
         {
@@ -5491,14 +5526,17 @@
           body: "Steer across the sea route using Arrow Keys or W / A / S / D toward coastal buoys and Harbor.",
           hint: "Hold any Arrow or WASD key briefly to test navigation!",
           focusId: "compass-nav",
-          checkAuto: () => Math.hypot(this.app.player.pos.x - 186, this.app.player.pos.y - 318) > 18,
+          checkAuto: () => {
+            const base = this.stepBaseline || this.app.mapRenderer.primaryRoute[0] || { x: 375, y: 405 };
+            return Math.hypot(this.app.player.pos.x - base.x, this.app.player.pos.y - base.y) > 12;
+          },
         },
         {
           title: "4. Operate the Bellows Rig",
           body: "Pump the mechanical Bellows Rig to compress air. Click 'Operate Bellows' (bottom-right) or press Spacebar.",
           hint: "Click Operate Bellows or press Space once!",
           focusId: "bellows-rig",
-          checkAuto: () => (this.app.gameState.bellowsPumpCount || 0) >= 1,
+          checkAuto: () => (this.app.gameState.bellowsPumpCount || 0) > (this.stepBaseline?.pumps ?? 0),
         },
         {
           title: "5. Generate Compressed Air",
@@ -5511,14 +5549,14 @@
           body: "Press '+Fill' on an Air Bladder to safely transfer compressed air from the rig into storage before sailing ahead.",
           hint: "Click +Fill on Port Bladder to store air!",
           focusId: "air-bladders",
-          checkAuto: () => (this.app.airBladders.getState().totalStored || 0) > 0 || (this.app.gameState.resources?.consumed?.storedAir || 0) > 0,
+          checkAuto: () => (this.app.airBladders.getState().totalStored || 0) > (this.stepBaseline?.stored ?? 0),
         },
         {
           title: "7. Supply the Forge",
           body: "Press '+Air' on Hearth II (Core) to burn stored bladder air and heat the forge burner.",
           hint: "Click +Air on Core Forge to stoke the fire!",
           focusId: "hearth-card-core",
-          checkAuto: () => (this.app.gameState.resources?.consumed?.storedAir || 0) > 0,
+          checkAuto: () => (this.app.gameState.resources?.consumed?.storedAir || 0) > (this.stepBaseline?.storedAir ?? 0),
         },
         {
           title: "8. Maintain Hearth Temperatures",
@@ -5559,8 +5597,12 @@
     }
 
     start(startLevelOne = true) {
+      this.app.levels.paused = false;
+      this.app.closeActiveModal(false);
       if (startLevelOne) {
-        this.app.levels.startLevel(1, { skipHintReset: true });
+        this.app.levels.startLevel(1, { skipHintReset: true, keepTutorial: true });
+      } else if (this.app.state === GameState.HUD) {
+        this.app.player.setActive(true);
       }
       this.active = true;
       this.currentStep = 0;
@@ -5588,6 +5630,14 @@
     renderStep() {
       const step = this.steps[this.currentStep];
       if (!step || !this.elements.panel) return;
+
+      this.stepBaseline = {
+        x: this.app.player.pos.x,
+        y: this.app.player.pos.y,
+        pumps: this.app.gameState.bellowsPumpCount || 0,
+        stored: this.app.airBladders.getState().totalStored || 0,
+        storedAir: this.app.gameState.resources?.consumed?.storedAir || 0,
+      };
 
       this.elements.panel.classList.remove("is-hidden");
       if (this.elements.badge) {
@@ -6792,14 +6842,16 @@
       }
 
       if (hudLevelsBtn) {
-        hudLevelsBtn.addEventListener("click", () => {
+        hudLevelsBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(hudLevelsBtn, 180, e)) return;
           this.sound.playClick();
           this.levels.openLevelSelect(hudLevelsBtn);
         });
       }
 
       if (hudPauseBtn) {
-        hudPauseBtn.addEventListener("click", () => {
+        hudPauseBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(hudPauseBtn, 180, e)) return;
           this.sound.playClick();
           this.togglePause(hudPauseBtn);
         });
@@ -6959,19 +7011,22 @@
 
       const tutEls = this.tutorial.elements;
       if (tutEls.prevBtn) {
-        tutEls.prevBtn.addEventListener("click", () => {
+        tutEls.prevBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(tutEls.prevBtn, 50, e)) return;
           this.sound.playClick();
           this.tutorial.prevStep();
         });
       }
       if (tutEls.nextBtn) {
-        tutEls.nextBtn.addEventListener("click", () => {
+        tutEls.nextBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(tutEls.nextBtn, 50, e)) return;
           this.sound.playClick();
           this.tutorial.nextStep();
         });
       }
       if (tutEls.skipBtn) {
-        tutEls.skipBtn.addEventListener("click", () => {
+        tutEls.skipBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(tutEls.skipBtn, 50, e)) return;
           this.sound.playClose();
           this.tutorial.stop(false);
         });
@@ -7043,11 +7098,15 @@
       }
 
       if (hudSoundBtn) {
-        hudSoundBtn.addEventListener("click", handleMuteToggle);
+        hudSoundBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(hudSoundBtn, 160, e)) return;
+          handleMuteToggle();
+        });
       }
 
       if (hudMenuBtn) {
-        hudMenuBtn.addEventListener("click", () => {
+        hudMenuBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(hudMenuBtn, 200, e)) return;
           this.sound.playClose();
           this.returnToMenu();
         });
@@ -7055,7 +7114,8 @@
 
       const compassDialBtn = this.compass.elements.dialBtn;
       if (compassDialBtn) {
-        compassDialBtn.addEventListener("click", () => {
+        compassDialBtn.addEventListener("click", (e) => {
+          if (!this.guardActionClick(compassDialBtn, 180, e)) return;
           this.sound.playClick();
           this.compass.ping();
           const cfg = this.levels.getLevelConfig(this.levels.currentLevelId);
@@ -7099,31 +7159,35 @@
 
       const operateBellowsBtn = this.bellows.elements.operateBtn;
       if (operateBellowsBtn) {
-        operateBellowsBtn.addEventListener("click", () => {
+        operateBellowsBtn.addEventListener("click", (e) => {
           if (!this.levels.isGameplayActive()) return;
+          if (!this.guardActionClick(operateBellowsBtn, 150, e)) return;
           this.bellows.operate();
         });
       }
 
       document.querySelectorAll("[data-fill-bladder]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (e) => {
           if (!this.levels.isGameplayActive()) return;
+          if (!this.guardActionClick(btn, 150, e)) return;
           const id = btn.getAttribute("data-fill-bladder");
           this.airBladders.transferFromBellows(id);
         });
       });
 
       document.querySelectorAll("[data-stoke-hearth]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (e) => {
           if (!this.levels.isGameplayActive()) return;
+          if (!this.guardActionClick(btn, 150, e)) return;
           const id = btn.getAttribute("data-stoke-hearth");
           this.forge.stoke(id);
         });
       });
 
       document.querySelectorAll("[data-route-id]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (e) => {
           if (!this.levels.isGameplayActive()) return;
+          if (!this.guardActionClick(btn, 160, e)) return;
           const routeId = btn.getAttribute("data-route-id");
           this.storms.selectRoute(routeId);
         });
@@ -7152,6 +7216,28 @@
           }
         });
       });
+    }
+
+    /**
+     * Prevent accidental mouse double-clicks, keep HUD focus clean for Space/WASD,
+     * and apply crisp visual feedback on every button click.
+     */
+    guardActionClick(btn, cooldownMs = 150, event = null) {
+      if (!btn || btn.disabled) return false;
+      const now = performance.now();
+      const last = Number(btn.dataset.lastClickMs || 0);
+      if (now - last < cooldownMs) {
+        return false;
+      }
+      btn.dataset.lastClickMs = String(now);
+      btn.classList.remove("is-btn-clicked");
+      void btn.offsetWidth;
+      btn.classList.add("is-btn-clicked");
+      window.setTimeout(() => btn.classList.remove("is-btn-clicked"), 170);
+      if (event && event.detail > 0 && typeof btn.blur === "function") {
+        btn.blur();
+      }
+      return true;
     }
 
     /**
@@ -7448,7 +7534,9 @@
 
       if (event.code === "Space" && this.levels.isGameplayActive()) {
         event.preventDefault();
-        this.bellows.operate();
+        if (!event.repeat) {
+          this.bellows.operate();
+        }
         return;
       }
 
